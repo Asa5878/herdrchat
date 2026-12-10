@@ -1,7 +1,7 @@
 import type { ListMode } from '@/lib/listModes';
 import { withAgentTerminals, withTerminalRows, type ListItemWithTerminals } from '@/features/terminal/listRows';
 import { agentRowKey, agentRows } from './agentRows';
-import { groupChats } from './chatGroups';
+import { groupChatActivity, groupChats } from './chatGroups';
 import { rowKey, type ListedChat } from './listedChat';
 
 /**
@@ -23,7 +23,14 @@ export function chatListRows(
   pinnedAt: ReadonlyMap<string, number>,
   terminalAvailable: boolean
 ): ListItemWithTerminals<ListedChat>[] {
-  return mode === 'agents'
-    ? withAgentTerminals(groupChats(agentRows(summaries), query, pinnedAt, agentRowKey), summaries, query)
-    : withTerminalRows(groupChats(summaries, query, pinnedAt, rowKey), terminalAvailable);
+  const conversations = agentRows(summaries);
+  if (mode === 'agents') {
+    return withAgentTerminals(groupChats(conversations, query, pinnedAt, agentRowKey), summaries, query);
+  }
+
+  const rows = withTerminalRows(groupChats(summaries, query, pinnedAt, rowKey), terminalAvailable);
+  const activity = groupChatActivity(conversations, query);
+  const firstWorkspaceGroup = rows.findIndex((row) => row.kind === 'group' && (row.id === 'working' || row.id === 'idle'));
+  rows.splice(firstWorkspaceGroup === -1 ? rows.length : firstWorkspaceGroup, 0, ...activity);
+  return rows;
 }

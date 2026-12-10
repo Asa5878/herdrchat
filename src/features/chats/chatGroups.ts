@@ -1,4 +1,5 @@
 import { agentName } from '@/lib/herdr/models';
+import type { AgentRow } from './agentRows';
 import type { HostRef } from './listedChat';
 import type { ChatSummary, PaneSummary } from './useWorkspaces';
 
@@ -8,11 +9,12 @@ export const CHAT_GROUPS = [
   { id: 'working', title: 'Working' },
   { id: 'idle', title: 'Idle' },
 ] as const;
-export type ChatGroupId = (typeof CHAT_GROUPS)[number]['id'];
+type ActivityGroupId = 'doing' | 'recently';
+export type ChatGroupId = (typeof CHAT_GROUPS)[number]['id'] | ActivityGroupId;
 
 export type ChatListItem<S extends ChatSummary = ChatSummary> =
   | { kind: 'group'; id: ChatGroupId; title: string; count: number }
-  | { kind: 'chat'; summary: S }
+  | { kind: 'chat'; summary: S; activityGroup?: ActivityGroupId }
   /** One agent of a workspace whose card is a space (`spaceCardMode`), listed under it. */
   | {
     kind: 'pane'; summary: S; pane: S['panes'][number];
@@ -70,6 +72,56 @@ export function paneChats<S extends ChatSummary>(summary: S): readonly S['panes'
   return spaceCardMode(summary) === 'space' ? summary.panes : [];
 }
 
+type SearchableChat = ChatSummary & { host?: HostRef | null };
+
+function chatSearchFields(chat: SearchableChat): string[] {
+  return [chat.title, chat.workspaceId, chat.host?.label ?? ''];
+}
+
+function chatMatches(chat: SearchableChat, found: (fields: readonly string[]) => boolean): boolean {
+  return found(chatSearchFields(chat)) || chat.agents.some((agent) => found([
+    `${agentWords(agent.agent)} ${agent.cwd} ${agent.title ?? ''} ${agent.name ?? ''}`,
+  ]));
+}
+
+function agentWords(kind: string | null): string {
+  return kind === null ? '' : `${kind} ${agentName(kind)}`;
+}
+
+function chatSearch(query: string) {
+  const needle = query.trim().toLowerCase();
+  return (fields: readonly string[]) => fields.some((field) => field.toLowerCase().includes(needle));
+}
+
+const RECENT_CHAT_LIMIT = 30;
+
+export function groupChatActivity(
+  conversations: readonly AgentRow[],
+  query: string
+): ChatListItem<AgentRow>[] {
+  const found = chatSearch(query);
+  const matches = conversations.filter((chat) => chatMatches(chat, found)).map((chat) => {
+    // A one-agent row can inherit its workspace's status. These sections use
+    // the conversation's own status even when another pane affects the space.
+    const status = chat.panes[0]?.status ?? chat.status;
+    return status === chat.status ? chat : { ...chat, status };
+  });
+  const doing = matches.filter((chat) => chat.status === 'working');
+  const recently = matches.flatMap((chat) => {
+    const timestamp = chat.preview?.timestamp;
+    return timestamp == null ? [] : [{ chat, timestamp }];
+  }).sort((a, b) => b.timestamp - a.timestamp)
+    .slice(0, RECENT_CHAT_LIMIT)
+    .map(({ chat }) => chat);
+
+  const section = (id: ActivityGroupId, title: string, chats: readonly AgentRow[]): ChatListItem<AgentRow>[] =>
+    chats.length === 0 ? [] : [
+      { kind: 'group', id, title, count: chats.length },
+      ...chats.map((summary): ChatListItem<AgentRow> => ({ kind: 'chat', summary, activityGroup: id })),
+    ];
+  return [...section('doing', 'Doing', doing), ...section('recently', 'Recently', recently)];
+}
+
 /**
  * Pinned chats first, in the order they were pinned, then by live state,
  * keeping the host's order within each group (chats without an agent too),
@@ -83,30 +135,25 @@ export function paneChats<S extends ChatSummary>(summary: S): readonly S['panes'
  * name too. `keyOf` names a row: the workspace id on one host, `rowKey` once a
  * list holds several, whose workspace ids repeat each other's.
  */
-export function groupChats<S extends ChatSummary & { host?: HostRef | null }>(
+export function groupChats<S extends SearchableChat>(
   summaries: readonly S[],
   query: string,
   /** When each pinned chat was pinned, by `keyOf`. */
   pinned: ReadonlyMap<string, number> = new Map(),
   keyOf: (summary: S) => string = (summary) => summary.workspaceId
 ): ChatListItem<S>[] {
-  const needle = query.trim().toLowerCase();
-  const found = (texts: readonly string[]) => texts.some((text) => text.toLowerCase().includes(needle));
-  // An agent by its herdr id and by the name its row shows: herdr's `agy` is
-  // "Antigravity" on the row, and a search for that found nothing.
-  const agentWords = (kind: string | null) => (kind === null ? '' : `${kind} ${agentName(kind)}`);
+  const found = chatSearch(query);
   // A chat is found by the title its row shows, the session's, as well.
   const paneMatches = (pane: PaneSummary) => found([`${agentWords(pane.agent.agent)} ${pane.agent.cwd}`, pane.sessionTitle ?? '', pane.agentName ?? '']);
   /** The pane rows to list under a chat: all of them when the workspace itself matched. */
   const panesOf = new Map<string, readonly S['panes'][number][]>();
   const matches = summaries.filter((chat) => {
     const panes = paneChats(chat);
-    const own = [chat.title, chat.workspaceId, chat.host?.label ?? ''];
-    if (found([...own, ...chat.agents.map((agent) => `${agentWords(agent.agent)} ${agent.cwd} ${agent.title ?? ''} ${agent.name ?? ''}`)])) {
+    if (chatMatches(chat, found)) {
       // A folder or provider shared by only some of the agents names those.
       // A search for the workspace's own name lists every agent in it.
       // So does a search for the host it is on.
-      const named = found(own) ? [] : panes.filter(paneMatches);
+      const named = found(chatSearchFields(chat)) ? [] : panes.filter(paneMatches);
       panesOf.set(keyOf(chat), named.length > 0 ? named : panes);
       return true;
     }

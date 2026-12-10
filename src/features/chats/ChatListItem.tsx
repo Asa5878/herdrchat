@@ -139,10 +139,12 @@ export function ChatListItem({ row, prefs, actions, open, reads, openTerminalKey
   // chat (`spaceCardMode`) shows its layout, and is never the
   // selection: the agent rows under it are.
   const space = agent === null && spaceCardMode(item) === 'space';
+  const testKey = agent === null ? undefined
+    : row.activityGroup === undefined ? agentTestKey(agent) : `${row.activityGroup}-${agentTestKey(agent)}`;
   return (
     <SwipeableChatRow
       summary={item}
-      testKey={agent === null ? undefined : agentTestKey(agent)}
+      testKey={testKey}
       pinned={pinned}
       muted={muted}
       onTogglePin={personal ? () => prefs.togglePin(item) : undefined}

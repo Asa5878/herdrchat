@@ -390,7 +390,7 @@ function ChatsForServer({ selectedWorkspaceId, selectedConnectionId, selectedTer
               : item.kind === 'pane' ? `pane-${rowKey(item.summary)}-${item.pane.paneId}`
                 : item.kind === 'terminal' ? `terminal-${rowKey(item.summary)}-${item.terminal.paneId}`
                 : item.kind === 'tab' ? `${rowKey(item.summary)}/tab/${item.tabId}`
-                : isAgentRow(item.summary) ? `agent-${agentRowKey(item.summary)}` : rowKey(item.summary)}
+                : isAgentRow(item.summary) ? `${item.activityGroup ?? 'agent'}-${agentRowKey(item.summary)}` : rowKey(item.summary)}
           getItemType={(item) => item.kind}
           // FlashList keeps the first visible row in place by default, so a
           // group that appears at the top (a chat pinned, or one that starts
