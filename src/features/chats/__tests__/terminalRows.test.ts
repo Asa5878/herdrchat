@@ -197,6 +197,9 @@ describe('chatListRows', () => {
     const rows = chatListRows('agents', await listed(), '', new Map(), true);
     const terminals = rows.filter((row) => row.kind === 'terminal');
     expect(terminals.map((row) => [row.terminal.paneId, row.standalone])).toEqual([['w9:p1', true]]);
+    // Doing took Working's place: the working agent is a row there, once.
+    expect(rows.some((row) => row.kind === 'group' && row.id === 'working')).toBe(false);
+    expect(rows.some((row) => row.kind === 'group' && row.id === 'doing')).toBe(true);
     const idle = rows.findIndex((row) => row.kind === 'group' && row.id === 'idle');
     const idleRows = rows.slice(idle + 1);
     expect(idleRows.at(-1)).toMatchObject({ kind: 'terminal' });

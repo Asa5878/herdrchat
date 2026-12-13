@@ -13,6 +13,13 @@ export const CHAT_GROUPS = [
 type ActivityGroupId = 'doing' | 'recently';
 export type ChatGroupId = (typeof CHAT_GROUPS)[number]['id'] | ActivityGroupId;
 
+/** A group's heading, including the two that only `groupChatActivity` makes. */
+export function chatGroupTitle(id: ChatGroupId): string {
+  if (id === 'doing') return 'Working';
+  if (id === 'recently') return 'Recently';
+  return CHAT_GROUPS.find((group) => group.id === id)?.title ?? id;
+}
+
 export type ChatListItem<S extends ChatSummary = ChatSummary> =
   | { kind: 'group'; id: ChatGroupId; title: string; count: number }
   | { kind: 'chat'; summary: S; activityGroup?: ActivityGroupId }
@@ -95,12 +102,23 @@ function chatSearch(query: string) {
 }
 
 const DOING_CHAT_LIMIT = 20;
-const RECENT_CHAT_LIMIT = 30;
+/** The capped length of Recently when nothing has been picked; the setting is `recentLimit`. */
+export const RECENT_CHAT_LIMIT = 20;
 
+/**
+ * The conversations in Working and Recently.
+ *
+ * Working holds the working ones, then the ones that finished within
+ * `doingGraceMs`; Recently holds the rest that have something to preview, up
+ * to `recentLimit`. The two are disjoint: a conversation in Working is not
+ * listed again under Recently, which it was, so the same chat appeared twice.
+ */
 export function groupChatActivity(
   conversations: readonly AgentRow[],
   query: string,
-  now = Date.now()
+  now = Date.now(),
+  doingGraceMs = DOING_GRACE_MS,
+  recentLimit = RECENT_CHAT_LIMIT
 ): ChatListItem<AgentRow>[] {
   const found = chatSearch(query);
   const matches = conversations.filter((chat) => chatMatches(chat, found)).map((chat) => {
@@ -110,29 +128,30 @@ export function groupChatActivity(
     return status === chat.status ? chat : { ...chat, status };
   });
   const doing = matches.filter((chat) => chat.status === 'working' ||
-    (chat.completedAt !== null && now - chat.completedAt < DOING_GRACE_MS))
+    (chat.completedAt !== null && now - chat.completedAt < doingGraceMs))
     .sort((a, b) => {
       if (a.status === 'working') return b.status === 'working' ? 0 : -1;
       if (b.status === 'working') return 1;
       return (b.completedAt ?? 0) - (a.completedAt ?? 0);
     })
     .slice(0, DOING_CHAT_LIMIT);
+  const inDoing = new Set(doing);
   // Hosts can identify a conversation before its transcript preview arrives.
   // Keep those rows after dated previews, in the order the host reported them.
   const recently = matches
-    .filter((chat) => chat.preview !== null || chat.sessionSig !== null || chat.panes.some(
+    .filter((chat) => !inDoing.has(chat) && (chat.preview !== null || chat.sessionSig !== null || chat.panes.some(
       ({ agent }) => agent.completionSeq != null
-    ))
+    )))
     .sort((a, b) => (b.preview?.timestamp ?? Number.MIN_SAFE_INTEGER) -
       (a.preview?.timestamp ?? Number.MIN_SAFE_INTEGER))
-    .slice(0, RECENT_CHAT_LIMIT);
+    .slice(0, recentLimit);
 
   const section = (id: ActivityGroupId, title: string, chats: readonly AgentRow[]): ChatListItem<AgentRow>[] =>
     chats.length === 0 ? [] : [
       { kind: 'group', id, title, count: chats.length },
       ...chats.map((summary): ChatListItem<AgentRow> => ({ kind: 'chat', summary, activityGroup: id })),
     ];
-  return [...section('doing', 'Doing', doing), ...section('recently', 'Recently', recently)];
+  return [...section('doing', 'Working', doing), ...section('recently', 'Recently', recently)];
 }
 
 /**

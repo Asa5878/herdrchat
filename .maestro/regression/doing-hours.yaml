@@ -1,0 +1,92 @@
+# Settings > Conversations: the Working window and the Recently count are the
+# person's own numbers. Saving must not wait for some other control to take
+# focus: this types, closes the sheet with a field still focused, relaunches,
+# and reads both numbers back from SQLite.
+appId: dev.herdr.HerdrChat
+---
+- runFlow: _start.yaml
+- runFlow: _open-settings.yaml
+- runFlow:
+    when:
+      visible:
+        id: settings-section-conversations
+    commands:
+      - tapOn:
+          id: settings-section-conversations
+- scrollUntilVisible:
+    element:
+      id: field-doing-hours
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: field-doing-hours
+    text: '2'
+- tapOn:
+    id: field-doing-hours
+- eraseText: 4
+- inputText: 4
+- assertVisible:
+    id: field-doing-hours
+    text: '4'
+- scrollUntilVisible:
+    element:
+      id: field-recent-limit
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: field-recent-limit
+    text: '20'
+- tapOn:
+    id: field-recent-limit
+- eraseText: 4
+- inputText: 25
+- assertVisible:
+    id: field-recent-limit
+    text: '25'
+# Close while a field still has focus, as a person does after typing.
+- runFlow: _close-settings.yaml
+# Both must come back from the database, not the in-memory store.
+- runFlow: _start.yaml
+- runFlow: _open-settings.yaml
+- runFlow:
+    when:
+      visible:
+        id: settings-section-conversations
+    commands:
+      - tapOn:
+          id: settings-section-conversations
+- scrollUntilVisible:
+    element:
+      id: field-doing-hours
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: field-doing-hours
+    text: '4'
+- scrollUntilVisible:
+    element:
+      id: field-recent-limit
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: field-recent-limit
+    text: '25'
+# Put them back, so the Demo is as the other flows leave it.
+- tapOn:
+    id: field-recent-limit
+- eraseText: 4
+- inputText: 20
+- scrollUntilVisible:
+    element:
+      id: field-doing-hours
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: field-doing-hours
+- eraseText: 4
+- inputText: 2
+- runFlow: _close-settings.yaml
+- extendedWaitUntil:
+    visible:
+      id: chats-settings
+    timeout: 5000

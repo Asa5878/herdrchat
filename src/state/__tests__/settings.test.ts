@@ -1,5 +1,15 @@
 import { decodeListMode } from '@/lib/listModes';
-import { SETTINGS_DEFAULTS, decodeBool, encodeBool, settingsSnapshot, useSettings } from '../settings';
+import {
+  DEFAULT_DOING_HOURS,
+  DEFAULT_RECENT_LIMIT,
+  SETTINGS_DEFAULTS,
+  decodeBool,
+  decodeDoingHours,
+  decodeRecentLimit,
+  encodeBool,
+  settingsSnapshot,
+  useSettings,
+} from '../settings';
 
 describe('returnSends', () => {
   afterEach(() => useSettings.getState().hydrate(SETTINGS_DEFAULTS));
@@ -43,5 +53,62 @@ describe('listMode', () => {
     expect(decodeListMode(String(useSettings.getState().listMode))).toBe('agents');
     useSettings.getState().hydrate({ listMode: decodeListMode(null) });
     expect(useSettings.getState().listMode).toBe('spaces');
+  });
+});
+
+describe('doingHours', () => {
+  afterEach(() => useSettings.getState().hydrate(SETTINGS_DEFAULTS));
+
+  it('is two hours by default, and reads a missing row as that', () => {
+    expect(DEFAULT_DOING_HOURS).toBe(2);
+    expect(SETTINGS_DEFAULTS.doingHours).toBe(2);
+    expect(decodeDoingHours(null)).toBe(2);
+    expect(decodeDoingHours('')).toBe(2);
+  });
+
+  it('takes any whole number of hours, and a fractional one is rounded', () => {
+    expect(decodeDoingHours('0')).toBe(0);
+    expect(decodeDoingHours('5')).toBe(5);
+    expect(decodeDoingHours('36')).toBe(36);
+    expect(decodeDoingHours('2.6')).toBe(3);
+  });
+
+  it('falls back to the default rather than trusting a bad row', () => {
+    expect(decodeDoingHours('-3')).toBe(2);
+    expect(decodeDoingHours('banana')).toBe(2);
+    expect(decodeDoingHours('Infinity')).toBe(2);
+  });
+
+  it('is mirrored into the snapshot', () => {
+    useSettings.getState().set('doingHours', 6);
+    expect(settingsSnapshot().doingHours).toBe(6);
+  });
+});
+
+describe('recentLimit', () => {
+  afterEach(() => useSettings.getState().hydrate(SETTINGS_DEFAULTS));
+
+  it('is twenty conversations by default, and reads a missing row as that', () => {
+    expect(DEFAULT_RECENT_LIMIT).toBe(20);
+    expect(SETTINGS_DEFAULTS.recentLimit).toBe(20);
+    expect(decodeRecentLimit(null)).toBe(20);
+    expect(decodeRecentLimit('')).toBe(20);
+  });
+
+  it('takes any whole number of chats, and a fractional one is rounded', () => {
+    expect(decodeRecentLimit('0')).toBe(0);
+    expect(decodeRecentLimit('5')).toBe(5);
+    expect(decodeRecentLimit('80')).toBe(80);
+    expect(decodeRecentLimit('7.5')).toBe(8);
+  });
+
+  it('falls back to the default rather than trusting a bad row', () => {
+    expect(decodeRecentLimit('-3')).toBe(20);
+    expect(decodeRecentLimit('many')).toBe(20);
+  });
+
+  it('is mirrored into the snapshot', () => {
+    useSettings.getState().set('recentLimit', 45);
+    expect(settingsSnapshot().recentLimit).toBe(45);
   });
 });

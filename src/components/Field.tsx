@@ -14,15 +14,20 @@ import { minTouchTarget, monoFamily, nestedRadius, radius, size, spacing, typogr
 export interface FieldProps extends Omit<TextInputProps, 'style'> {
   label: string;
   mono?: boolean;
+  /**
+   * Left inset for the label only, so it lines up with the labels of the rows
+   * around it in Settings. The field itself stays full width.
+   */
+  labelInset?: number;
 }
 
 /** A labelled text field. */
-export function Field({ label, mono = false, multiline, ...rest }: FieldProps) {
+export function Field({ label, mono = false, multiline, labelInset = 0, ...rest }: FieldProps) {
   const { colors } = useTheme();
 
   return (
     <View style={{ gap: spacing.sm }}>
-      <Text variant="footnote" color="secondary">
+      <Text variant="footnote" color="secondary" style={{ paddingHorizontal: labelInset }}>
         {label}
       </Text>
       <TextInput

@@ -273,4 +273,36 @@ describe('Doing retention', () => {
     expect(rows.flatMap((row) => row.kind === 'chat' ? [row.summary] : []))
       .toEqual([working, ...finished.slice(-19).reverse()]);
   });
+
+  const previewAt = (timestamp: number) => ({ text: 'done', timestamp, fromUser: false });
+
+  it('moves a conversation to Recently after the configured window, not a fixed two hours', () => {
+    const finished = { ...rowAt(now - 30 * 60_000), preview: previewAt(now - 30 * 60_000) };
+    expect(groupChatActivity([finished], '', now, 15 * 60_000)
+      .map((row) => row.kind === 'group' ? row.id : 'chat')).toEqual(['recently', 'chat']);
+    // Two hours is only the default: four hours keeps three-hour-old news in Doing.
+    expect(groupChatActivity([finished], '', now, 4 * 60 * 60_000)
+      .map((row) => row.kind === 'group' ? row.id : 'chat')).toEqual(['doing', 'chat']);
+  });
+
+  it('never lists one conversation under both Doing and Recently', () => {
+    const justFinished = { ...rowAt(now - 30 * 60_000), preview: previewAt(now - 30 * 60_000) };
+    const working = { ...rowAt(null, 'working'), preview: previewAt(now) };
+    for (const row of [justFinished, working]) {
+      const groups = groupChatActivity([row], '', now).flatMap((item) => item.kind === 'group' ? [item.id] : []);
+      expect(groups).toEqual(['doing']);
+    }
+  });
+
+  it('lists the configured number of recent conversations, twenty by default', () => {
+    const recent = Array.from({ length: 25 }, (_, index) => ({
+      ...rowAt(now - 3 * 60 * 60_000),
+      completedAt: null,
+      preview: previewAt(now - index * 60_000),
+    }));
+    expect(groupChatActivity(recent, '', now)[0]).toMatchObject({ kind: 'group', id: 'recently', count: 20 });
+    const configured = groupChatActivity(recent, '', now, undefined, 5);
+    expect(configured[0]).toMatchObject({ kind: 'group', id: 'recently', count: 5 });
+    expect(configured.flatMap((row) => row.kind === 'chat' ? [row.summary] : [])).toEqual(recent.slice(0, 5));
+  });
 });

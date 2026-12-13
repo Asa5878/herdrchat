@@ -12,7 +12,9 @@ import { decodeListMode } from '@/lib/listModes';
 import {
   SETTINGS_DEFAULTS,
   decodeBool,
+  decodeDoingHours,
   decodePollScale,
+  decodeRecentLimit,
   decodeUsageShown,
   isThemePreference,
   useSettings,
@@ -58,6 +60,8 @@ export function Hydrate({ children }: { children: ReactNode }) {
         useHostThemes,
         listMode,
         usageShown,
+        doingHours,
+        recentLimit,
       ] =
         await Promise.all([
           loadConnections(db),
@@ -76,6 +80,8 @@ export function Hydrate({ children }: { children: ReactNode }) {
           getSetting(db, 'useHostThemes'),
           getSetting(db, 'listMode'),
           getSetting(db, 'usageShown'),
+          getSetting(db, 'doingHours'),
+          getSetting(db, 'recentLimit'),
           // Before the connections land, so the selected host opens in its
           // own colours rather than flashing the default first.
           loadHostThemes(db).catch(() => undefined),
@@ -103,6 +109,8 @@ export function Hydrate({ children }: { children: ReactNode }) {
         useHostThemes: decodeBool(useHostThemes, SETTINGS_DEFAULTS.useHostThemes),
         listMode: decodeListMode(listMode),
         usageShown: decodeUsageShown(usageShown),
+        doingHours: decodeDoingHours(doingHours),
+        recentLimit: decodeRecentLimit(recentLimit),
       });
       // After the settings: `hydrated` is what the welcome waits on, and it
       // must not read the defaults (never welcomed) for a moment first.

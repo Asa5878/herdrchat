@@ -1,7 +1,8 @@
 import type { ListMode } from '@/lib/listModes';
+import { DOING_GRACE_MS } from '@/state/chatActivity';
 import { withAgentTerminals, withTerminalRows, type ListItemWithTerminals } from '@/features/terminal/listRows';
-import { agentRowKey, agentRows } from './agentRows';
-import { groupChatActivity, groupChats } from './chatGroups';
+import { agentRowKey, agentRows, type AgentRow } from './agentRows';
+import { groupChatActivity, groupChats, chatGroupTitle, RECENT_CHAT_LIMIT, type ChatGroupId, type ChatListItem } from './chatGroups';
 import { rowKey, type ListedChat } from './listedChat';
 
 /**
@@ -15,6 +16,11 @@ import { rowKey, type ListedChat } from './listedChat';
  * app has no reader for is one, so it is listed there as a terminal row of its
  * own. Where no terminal can open (`terminalAvailable`, Android) only those
  * agents keep a terminal row: a shell's would lead nowhere.
+ *
+ * Agents also leads with Doing and Recently (`groupChatActivity`), a row per
+ * conversation rather than the workspace card Spaces draws. Doing took
+ * Working's place there, since it already holds the working conversations;
+ * Idle still follows.
  */
 export function chatListRows(
   mode: ListMode,
@@ -22,16 +28,44 @@ export function chatListRows(
   query: string,
   pinnedAt: ReadonlyMap<string, number>,
   terminalAvailable: boolean,
-  now = Date.now()
+  now = Date.now(),
+  doingGraceMs = DOING_GRACE_MS,
+  recentLimit = RECENT_CHAT_LIMIT
 ): ListItemWithTerminals<ListedChat>[] {
   const conversations = agentRows(summaries);
   if (mode === 'agents') {
-    return withAgentTerminals(groupChats(conversations, query, pinnedAt, agentRowKey), summaries, query);
+    const grouped = groupChats(conversations, query, pinnedAt, agentRowKey);
+    // A working agent would otherwise be a row of its own twice: Doing lists
+    // it already. Idle is last, so its rows run to the end.
+    const rows: ChatListItem<AgentRow>[] = [];
+    let group: ChatGroupId | null = null;
+    for (const row of grouped) {
+      if (row.kind === 'group') group = row.id;
+      if (group !== 'working') rows.push(row);
+    }
+    const activity = groupChatActivity(conversations, query, now, doingGraceMs, recentLimit);
+    // Recently (and Doing) already list these conversations; Idle keeps only
+    // what neither did, and is left out when nothing remains.
+    const listed = new Set(activity.flatMap((row) => row.kind === 'chat' ? [agentRowKey(row.summary)] : []));
+    const idle = rows.findIndex((row) => row.kind === 'group' && row.id === 'idle');
+    if (idle !== -1) {
+      const kept = rows.slice(idle + 1).filter((row) =>
+        row.kind !== 'chat' || !listed.has(agentRowKey(row.summary)));
+      const count = kept.filter((row) => row.kind === 'chat').length;
+      const head = rows[idle];
+      if (count === 0) {
+        rows.length = idle;
+      } else {
+        const groupHead: Extract<ChatListItem<AgentRow>, { kind: 'group' }> = head?.kind === 'group'
+          ? head
+          : { kind: 'group', id: 'idle', title: chatGroupTitle('idle'), count: 0 };
+        rows.splice(idle, rows.length - idle, { ...groupHead, count }, ...kept);
+      }
+    }
+    const idleAt = rows.findIndex((row) => row.kind === 'group' && row.id === 'idle');
+    rows.splice(idleAt === -1 ? rows.length : idleAt, 0, ...activity);
+    return withAgentTerminals(rows, summaries, query);
   }
 
-  const rows = withTerminalRows(groupChats(summaries, query, pinnedAt, rowKey), terminalAvailable);
-  const activity = groupChatActivity(conversations, query, now);
-  const firstWorkspaceGroup = rows.findIndex((row) => row.kind === 'group' && (row.id === 'working' || row.id === 'idle'));
-  rows.splice(firstWorkspaceGroup === -1 ? rows.length : firstWorkspaceGroup, 0, ...activity);
-  return rows;
+  return withTerminalRows(groupChats(summaries, query, pinnedAt, rowKey), terminalAvailable);
 }

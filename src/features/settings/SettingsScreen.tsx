@@ -13,6 +13,7 @@ import { Text } from '@/components/Text';
 import { Toggle } from '@/components/Toggle';
 import { AboutSection } from '@/features/settings/AboutSection';
 import { DangerZone } from '@/features/settings/DangerZone';
+import { NumberSettingField } from '@/features/settings/NumberSettingField';
 import { HighlightOnLink, isSettingsSection, SETTINGS_SECTIONS, type SettingsSection } from './HighlightOnLink';
 import { HostCard } from '@/features/settings/HostCard';
 import { HostThemeSection } from '@/features/settings/HostThemeSection';
@@ -167,6 +168,20 @@ export default function SettingsScreen() {
                 testID="toggle-return-sends"
               />
             </Section>
+            <NumberSettingField
+              setting="doingHours"
+              value={settings.doingHours}
+              label="Keep finished chats in Working for (hours)"
+              detail="Finished chats move to Recently after this long. Two hours by default."
+              testID="field-doing-hours"
+            />
+            <NumberSettingField
+              setting="recentLimit"
+              value={settings.recentLimit}
+              label="Recently shows (chats)"
+              detail="The newest conversations, in order. Twenty by default; the rest stay searchable."
+              testID="field-recent-limit"
+            />
           </HighlightOnLink>
 
           {/* Framed as how often it checks, not as a number of seconds: the two

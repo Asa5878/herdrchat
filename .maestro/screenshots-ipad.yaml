@@ -157,7 +157,7 @@ appId: dev.herdr.HerdrChat
       text: Showing Agents\. Change view\.
     timeout: 5000
 - assertVisible:
-    id: chat-row-w6:p2
+    id: chat-row-doing-w6:p2
 - waitForAnimationToEnd
 - takeScreenshot: ipad-agents-${APPEARANCE}
 - tapOn:

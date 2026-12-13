@@ -2,10 +2,10 @@
 # workspace that runs several hung under it) or Agents (every agent a row of
 # its own, flat; an agent the app cannot read, a terminal row). On the Demo,
 # w2 "notes" has one agent and w6 "api" two, so
-# Agents lists w2's agent as `chat-row-w2` (a one-agent workspace keeps its
-# workspace's testID) and w6's agents as `chat-row-w6:p1` and
-# `chat-row-w6:p2` (`agentTestKey`: the pane's id, since the two share their
-# workspace's). The picker is the system sheet, so its rows are matched by
+# Agents lists w2's idle but recent agent as `chat-row-recently-w2` and w6's
+# working agent as `chat-row-doing-w6:p2` (Doing stands where Working used to;
+# `agentTestKey`: the pane's id, since the two share their workspace's). The
+# picker is the system sheet, so its rows are matched by
 # text; the current view's row carries a tick ("Spaces ✓"). While it is up the
 # list under it is out of the accessibility tree, so the text alone finds the
 # row (a `below: chats-view` finds nothing to be below).
@@ -37,31 +37,35 @@ appId: dev.herdr.HerdrChat
     timeout: 5000
 - scrollUntilVisible:
     element:
-      id: chat-row-w2
+      id: chat-row-recently-w2
     direction: DOWN
     centerElement: true
 - assertVisible:
-    id: chat-row-w2
+    id: chat-row-recently-w2
     text: Release notes summary, Claude · demo/notes.*
 # w6's agents, each a full row titled by its session, its line naming its
 # workspace only when no folder on it does (here both folders say "api"). p2
-# is working, so it sits in Working, above w2's Idle; p1 is idle, below it.
+# is working, so it sits in Doing, which replaced Working; p1 is idle and
+# recent, so it sits in Recently.
 - scrollUntilVisible:
     element:
-      id: chat-row-w6:p2
+      id: chat-row-doing-w6:p2
     direction: UP
     centerElement: true
 - assertVisible:
-    id: chat-row-w6:p2
+    id: chat-row-doing-w6:p2
     text: Save button wrap, Claude · api/web.*
 - scrollUntilVisible:
     element:
-      id: chat-row-w6:p1
+      id: chat-row-recently-w6:p1
     direction: DOWN
     centerElement: true
 - assertVisible:
-    id: chat-row-w6:p1
+    id: chat-row-recently-w6:p1
     text: Archived projects migration, Claude · demo/api.*
+# Doing took Working's place: no agent is listed under both.
+- assertNotVisible:
+    id: chat-group-working
 # No workspace card, no pane rows and no terminal rows in this view: w6's
 # shell pane (w6:p3) is not an agent, and would sit under no card.
 - assertNotVisible:
@@ -91,11 +95,11 @@ appId: dev.herdr.HerdrChat
 # An agent's row opens that agent's own thread.
 - scrollUntilVisible:
     element:
-      id: chat-row-w6:p2
+      id: chat-row-doing-w6:p2
     direction: DOWN
     centerElement: true
 - tapOn:
-    id: chat-row-w6:p2
+    id: chat-row-doing-w6:p2
 - extendedWaitUntil:
     visible:
       id: thread-title

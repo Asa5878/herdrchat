@@ -23,7 +23,7 @@
 set -u
 cd "$(dirname "$0")/.."
 
-ALL_FLOWS="regression/chat-list regression/new-chat regression/thread regression/keyboard regression/composer-keys regression/folder-trust regression/omp regression/grok regression/agy regression/history regression/multi-agent regression/welcome regression/subagents regression/agents-pane regression/slash-commands regression/shell-commands regression/terminal regression/space-layout regression/menu regression/tabs regression/list-modes regression/host-editor-keyboard regression/host-theme regression/you-should-know regression/notifications smoke new-chat tool-activity thread-header"
+ALL_FLOWS="regression/chat-list regression/new-chat regression/thread regression/keyboard regression/composer-keys regression/folder-trust regression/omp regression/grok regression/agy regression/history regression/multi-agent regression/welcome regression/subagents regression/agents-pane regression/slash-commands regression/shell-commands regression/terminal regression/space-layout regression/menu regression/tabs regression/list-modes regression/doing-hours regression/host-editor-keyboard regression/host-theme regression/you-should-know regression/notifications smoke new-chat tool-activity thread-header"
 BOTH_THEMES="smoke regression/chat-list regression/thread regression/agents-pane regression/tabs regression/terminal regression/you-should-know"
 THREAD_FLOWS="regression/thread regression/keyboard regression/composer-keys regression/history regression/subagents regression/agents-pane regression/slash-commands regression/shell-commands regression/omp regression/grok regression/agy tool-activity thread-header"
 
@@ -43,7 +43,7 @@ flows_for() {
     src/features/newChat/*|app/new-chat.tsx|app/folder-picker.tsx) echo "regression/new-chat regression/folder-trust new-chat" ;;
     src/features/terminal/*|src/lib/terminal/*|modules/herdr-terminal/*|modules/herdr-shell-registry/*) echo "regression/terminal regression/tabs" ;;
     src/features/files/*|src/features/devices/*|src/lib/files/*|"app/(tabs)/"*) echo "regression/tabs" ;;
-    src/features/settings/*|src/features/notifications/*|app/settings.tsx) echo "regression/notifications regression/host-theme regression/menu" ;;
+    src/features/settings/*|src/features/notifications/*|app/settings.tsx) echo "regression/notifications regression/doing-hours regression/host-theme regression/menu" ;;
     src/features/spaces/*|src/lib/spaces/*|app/space-layout.tsx) echo "regression/space-layout" ;;
     src/features/servers/*|app/server/*|app/hosts.tsx) echo "regression/host-editor-keyboard" ;;
     src/features/welcome/*|app/welcome.tsx) echo "regression/welcome" ;;

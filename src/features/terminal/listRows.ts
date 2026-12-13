@@ -1,4 +1,4 @@
-import { CHAT_GROUPS, type ChatGroupId, type ChatListItem } from '@/features/chats/chatGroups';
+import { chatGroupTitle, type ChatGroupId, type ChatListItem } from '@/features/chats/chatGroups';
 import { terminalContext } from '@/features/chats/rowText';
 import type { ChatSummary } from '@/features/chats/useWorkspaces';
 import type { TerminalRouteParams } from '@/features/terminal/navigation';
@@ -92,15 +92,19 @@ export function withTerminalRows<S extends ChatSummary>(
   return out;
 }
 
+/** The Agents view's groups, in order: Doing and Recently stand in for Working. */
+const AGENT_GROUPS: readonly ChatGroupId[] = ['pinned', 'needs-you', 'doing', 'recently', 'idle'];
+
 /**
  * The Agents view's rows, with each agent the app has no reader for as a
- * terminal row of its own, in the group its status puts it in. Spaces lists it
- * as a terminal row under its workspace; here it was in no list at all. It
- * hangs under no card, so it is drawn standalone, and a search finds it by its
- * agent, folder, title or workspace as it finds an agent's row.
+ * terminal row of its own, in the group its status puts it in. A working one
+ * goes in Doing, which took Working's place there; any other in Idle, or with
+ * Needs you when the agent is blocked. It hangs under no card, so it is drawn
+ * standalone, and a search finds it by its agent, folder, title or workspace
+ * as it finds an agent's row.
  */
 export function withAgentTerminals<S extends ChatSummary>(
-  rows: readonly ChatListItem<S>[],
+  rows: readonly ListItemWithTerminals<S>[],
   summaries: readonly S[],
   query: string
 ): ListItemWithTerminals<S>[] {
@@ -110,20 +114,27 @@ export function withAgentTerminals<S extends ChatSummary>(
       [pane.agent, agentName(pane.agent), pane.cwd, pane.title ?? '', summary.title].some((text) => text.toLowerCase().includes(needle))))
     .map((terminal): TerminalListItem<S> => ({ kind: 'terminal', summary, terminal, first: true, last: true, standalone: true })));
   if (terminals.length === 0) return [...rows];
-  const groupOf = (status: AgentStatus): ChatGroupId => (status === 'blocked' ? 'needs-you' : status === 'working' ? 'working' : 'idle');
-  const sections = new Map<ChatGroupId, ChatListItem<S>[]>();
-  let current: ChatGroupId | null = null;
-  for (const row of rows) {
-    if (row.kind === 'group') current = row.id;
-    if (current !== null) sections.set(current, [...(sections.get(current) ?? []), row]);
+  const groupOf = (status: AgentStatus): ChatGroupId =>
+    status === 'blocked' ? 'needs-you' : status === 'working' ? 'doing' : 'idle';
+  const out = [...rows];
+  for (const terminal of terminals) {
+    const id = groupOf(terminal.terminal.pane.agentStatus);
+    const at = out.findIndex((row) => row.kind === 'group' && row.id === id);
+    if (at === -1) {
+      // No chat put the group there: place it where the Agents view orders it.
+      const position = AGENT_GROUPS.indexOf(id);
+      const before = out.findIndex((row) => row.kind === 'group' && AGENT_GROUPS.indexOf(row.id) > position);
+      const group: ListItemWithTerminals<S> = { kind: 'group', id, title: chatGroupTitle(id), count: 1 };
+      out.splice(before === -1 ? out.length : before, 0, group, terminal);
+      continue;
+    }
+    const next = out.findIndex((row, index) => index > at && row.kind === 'group');
+    const end = next === -1 ? out.length : next;
+    const head = out[at];
+    if (head?.kind === 'group') out[at] = { ...head, count: head.count + 1 };
+    out.splice(end, 0, terminal);
   }
-  return CHAT_GROUPS.flatMap(({ id, title }): ListItemWithTerminals<S>[] => {
-    const [head, ...listed] = sections.get(id) ?? [];
-    const extra = terminals.filter((row) => groupOf(row.terminal.pane.agentStatus) === id);
-    if (extra.length === 0) return head === undefined ? [] : [head, ...listed];
-    const count = (head?.kind === 'group' ? head.count : 0) + extra.length;
-    return [{ kind: 'group', id, title, count }, ...listed, ...extra];
-  });
+  return out;
 }
 
 /**

@@ -78,7 +78,28 @@ export interface Settings {
    * sheet. Left by default: the footer answers "how much can I still do".
    */
   usageShown: UsageShown;
+  /**
+   * Hours a finished conversation stays in Working before Recently lists it.
+   *
+   * Two by default. A preference rather than a constant because "just
+   * finished" means a different stretch of time on a desk than on a train,
+   * and only the person holding the phone knows which one they are on.
+   */
+  doingHours: number;
+  /**
+   * How many conversations Recently lists, newest first.
+   *
+   * Twenty by default. A preference because the useful window depends on how
+   * busy the person's week is; the rest stay searchable.
+   */
+  recentLimit: number;
 }
+
+/** The Working window when nothing has been picked. */
+export const DEFAULT_DOING_HOURS = 2;
+
+/** How many conversations Recently lists when nothing has been picked. */
+export const DEFAULT_RECENT_LIMIT = 20;
 
 export function decodeUsageShown(value: string | null): UsageShown {
   return value === 'used' ? 'used' : 'left';
@@ -105,6 +126,21 @@ export function decodePollScale(value: string | null): PollScale {
   return isPollScale(parsed) ? (parsed as PollScale) : SETTINGS_DEFAULTS.pollScale;
 }
 
+/** A stored whole number of hours or chats; a missing or bad row is the fallback. */
+function decodeWhole(value: string | null, fallback: number): number {
+  if (value === null || value.trim() === '') return fallback;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? Math.round(number) : fallback;
+}
+
+/** Hours, as the Working section means them: whole, never negative. */
+export const decodeDoingHours = (value: string | null): number =>
+  decodeWhole(value, DEFAULT_DOING_HOURS);
+
+/** How many conversations Recently lists, newest first. */
+export const decodeRecentLimit = (value: string | null): number =>
+  decodeWhole(value, DEFAULT_RECENT_LIMIT);
+
 export const SETTINGS_DEFAULTS: Settings = {
   themePreference: 'system',
   showToolActivity: false,
@@ -120,6 +156,8 @@ export const SETTINGS_DEFAULTS: Settings = {
   useHostThemes: true,
   listMode: DEFAULT_LIST_MODE,
   usageShown: 'left',
+  doingHours: DEFAULT_DOING_HOURS,
+  recentLimit: DEFAULT_RECENT_LIMIT,
 };
 
 interface SettingsState extends Settings {
@@ -154,6 +192,8 @@ export function settingsSnapshot(): Settings {
     useHostThemes: state.useHostThemes,
     listMode: state.listMode,
     usageShown: state.usageShown,
+    doingHours: state.doingHours,
+    recentLimit: state.recentLimit,
   };
 }
 

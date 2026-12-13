@@ -50,6 +50,7 @@ import {
   type ListMode,
 } from '@/lib/listModes';
 import { decodeActiveDays, shouldAskForStar } from '@/lib/welcome';
+import { doingGraceMs } from '@/state/chatActivity';
 import { chatOf, useChatSelection } from '@/state/chatSelection';
 import { useSpaceLayoutSheet } from '@/state/spaceLayout';
 import { clientFor, isDemo, newConnection, useSelectedConnection } from '@/state/connections';
@@ -124,6 +125,8 @@ function ChatsForServer({ selectedWorkspaceId, selectedConnectionId, selectedTer
   const [query, setQuery] = useState('');
   const prefs = useChatPrefs(db, connection, summaries, connectionIds);
   const listMode = useSettings((state) => state.listMode);
+  const doingHours = useSettings((state) => state.doingHours);
+  const recentLimit = useSettings((state) => state.recentLimit);
   const [activityNow, setActivityNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setActivityNow(Date.now()), 60_000);
@@ -138,8 +141,11 @@ function ChatsForServer({ selectedWorkspaceId, selectedConnectionId, selectedTer
     saveSetting(db, 'listMode', mode);
   }, [db]);
   const rows = useMemo(
-    () => chatListRows(listMode, summaries, query, prefs.pinnedAt, isTerminalAvailable, activityNow),
-    [listMode, summaries, query, prefs.pinnedAt, activityNow]
+    () => chatListRows(
+      listMode, summaries, query, prefs.pinnedAt, isTerminalAvailable,
+      activityNow, doingGraceMs(doingHours), recentLimit
+    ),
+    [listMode, summaries, query, prefs.pinnedAt, activityNow, doingHours, recentLimit]
   );
   const { keyChanged, storedPin, fixing, recover } = useHostRecovery({ connection, client, error, errorCode, refresh });
   // The selection names the pane too; the prop only says which workspace, and

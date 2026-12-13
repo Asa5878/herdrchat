@@ -108,8 +108,8 @@ export async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
 
     -- The newest activity this phone observed for each pane, and the first time
     -- it saw a turn finish. herdr has no wall-clock completion field, so this
-    -- phone's observation supplies the two-hour Doing window and a time for a
-    -- card whose transcript snippet is not available yet.
+    -- phone's observation supplies Doing's window (Settings > Conversations)
+    -- and a time for a card whose transcript snippet is not available yet.
     CREATE TABLE IF NOT EXISTS chat_activity (
       connection_id TEXT NOT NULL,
       workspace_id  TEXT NOT NULL,

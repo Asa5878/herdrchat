@@ -78,7 +78,7 @@ jest.mock('../../../../modules/herdr-terminal/src', () => ({
 }));
 jest.mock('@/state/db', () => ({ loadThreadReads: async () => new Map(), setSetting: async () => undefined }));
 jest.mock('@/state/saveSetting', () => ({ saveSetting: jest.fn() }));
-const mockSettings = { listMode: 'spaces', seenSwipeHint: true, starAsked: true, activeDays: '', pollScale: 1 };
+const mockSettings = { listMode: 'spaces', seenSwipeHint: true, starAsked: true, activeDays: '', pollScale: 1, doingHours: 2, recentLimit: 20 };
 jest.mock('@/state/settings', () => ({
   useSettings: Object.assign((select: (state: typeof mockSettings) => unknown) => select(mockSettings), { getState: () => mockSettings }),
   encodeBool: (value: boolean) => String(value),
@@ -130,22 +130,42 @@ beforeEach(() => {
   useChatSelection.setState({ detail: null });
 });
 
-it('shows Recently when known conversations have no transcript timestamps', async () => {
+it('shows Recently in Agents when known conversations have no transcript timestamps', async () => {
   const original = mockSummaries;
   const solo = original.find((summary) => summary.workspaceId === 'w2')!;
   mockSummaries = [{
     ...solo,
+    status: 'idle',
     sessionSig: 'release-session',
     preview: null,
-    panes: solo.panes.map((pane) => ({ ...pane, sessionSig: 'release-session', preview: null, status: 'working' })),
+    panes: solo.panes.map((pane) => ({ ...pane, sessionSig: 'release-session', preview: null, status: 'idle' })),
   }];
+  mockSettings.listMode = 'agents';
+  try {
+    const screen = await render(<ChatsList />);
+    expect(screen.getByTestId('chat-group-recently')).toBeOnTheScreen();
+    expect(screen.getByTestId('chat-row-recently-w2')).toBeOnTheScreen();
+    // Idle keeps only what Done and Recently did not list, so it is gone here.
+    expect(screen.queryByTestId('chat-row-w2')).toBeNull();
+    expect(screen.queryByTestId('chat-group-idle')).toBeNull();
+  } finally {
+    mockSummaries = original;
+    mockSettings.listMode = 'spaces';
+  }
+});
+
+// Agents lists a conversation once: Doing holds the working ones, so Working
+// has nothing left to say, and Doing's rows do not come back under Recently.
+it('leads Agents with Doing instead of Working', async () => {
+  mockSettings.listMode = 'agents';
   try {
     const screen = await render(<ChatsList />);
     expect(screen.getByTestId('chat-group-doing')).toBeOnTheScreen();
-    expect(screen.getByTestId('chat-group-recently')).toBeOnTheScreen();
-    expect(screen.getByTestId('chat-row-recently-w2')).toBeOnTheScreen();
+    expect(screen.getByTestId('chat-row-doing-w6:p2')).toBeOnTheScreen();
+    expect(screen.queryByTestId('chat-group-working')).toBeNull();
+    expect(screen.queryByTestId('chat-row-recently-w6:p2')).toBeNull();
   } finally {
-    mockSummaries = original;
+    mockSettings.listMode = 'spaces';
   }
 });
 
