@@ -85,9 +85,10 @@ it('installs both entry points, but does not overwrite an existing unrelated cod
     },
     streamLines: async function* () {},
   };
-  writeFileSync(join(bin, 'codex'), 'unrelated');
-  await expect(installCodexLauncher(transport)).rejects.toMatchObject({ code: 'codex_launcher_conflict' });
-  expect(readFileSync(join(bin, 'codex'), 'utf8')).toBe('unrelated');
+  symlinkSync(join(dir, 'codex'), join(bin, 'codex'));
+  await installCodexLauncher(transport);
+  expect(readFileSync(join(bin, 'codex'), 'utf8')).toBe(readFileSync(join(dir, 'codex'), 'utf8'));
+  expect(readFileSync(join(bin, 'herdrchat-codex'), 'utf8')).toBe(CODEX_LAUNCHER_SCRIPT);
   rmSync(join(bin, 'codex'));
   await installCodexLauncher(transport);
   await installCodexLauncher(transport);

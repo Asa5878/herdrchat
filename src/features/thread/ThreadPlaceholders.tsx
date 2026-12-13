@@ -126,7 +126,7 @@ export function ThreadPlaceholder({
           <Text variant="footnote" color="secondary" style={{ textAlign: 'center' }}>
             Install the integration, then resume or switch to this same session on the host when the agent is idle.
             The integration reports at session start. Your running agent will not be restarted by this button.
-            {agentKind === 'codex' ? ' This adds a Codex launcher in ~/.local/bin for future chats. In the current Codex chat, find its session id with /status. When idle, exit and run herdrchat-codex resume <session-id>. Review the Herdr hook in /hooks if prompted.' : ''}
+            {agentKind === 'codex' ? ' In the current Codex chat, find its session ID with /status. When idle, exit and run ~/.local/bin/herdrchat-codex resume <session-id> in the same pane. Use herdrchat-codex to start future chats. Review the Herdr hook in /hooks if prompted.' : ''}
           </Text>
           {onInstallIntegration !== undefined && (
             <View style={{ marginTop: spacing.sm, alignSelf: 'stretch' }}>
