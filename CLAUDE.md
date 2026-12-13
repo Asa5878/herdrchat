@@ -191,3 +191,17 @@ receives changes the privacy policy (`site/privacy/`) in the same commit.
 Android ships through `scripts/android-release.sh` (signed AAB and APK, Play
 upload with a service-account key; see RELEASING.md), which still needs the
 Play Console app and that key. iOS ships via `scripts/testflight.sh`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked as Markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+This repo uses the five default triage labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+This repo uses a single-context layout. See `docs/agents/domain.md`.
