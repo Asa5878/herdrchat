@@ -83,6 +83,7 @@
         }
       ],
       "./plugins/withAndroidAccent",
+      "./plugins/withAndroidRotation",
       "./plugins/withCompactTabBar",
       "expo-sharing"
     ]
