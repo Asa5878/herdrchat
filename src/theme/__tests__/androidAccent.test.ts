@@ -4,10 +4,22 @@ import { darkPalette, lightPalette } from '@/theme/tokens';
 // writes into the Android theme is a copy. Without this the copy drifts the
 // first time the palette moves, and the cursor and selection go back to a
 // colour the app no longer uses.
-const { ACCENT, HIGHLIGHT } = jest.requireActual('../../../plugins/withAndroidAccent') as {
+const withAndroidAccent = jest.requireActual('../../../plugins/withAndroidAccent') as {
+  (config: object): { mods: { android: { styles: (mod: object) => Promise<unknown> } } };
   ACCENT: { light: string; dark: string };
   HIGHLIGHT: { light: string; dark: string };
 };
+const { ACCENT, HIGHLIGHT } = withAndroidAccent;
+
+it('keeps the navigation area clear with contrasting icons after the splash screen', async () => {
+  const theme = { $: { name: 'AppTheme', parent: 'Theme.AppCompat.DayNight.NoActionBar' }, item: [] };
+  const { styles } = withAndroidAccent({}).mods.android;
+  await styles({ modResults: { resources: { style: [theme] } } });
+  expect(theme.item).toEqual(expect.arrayContaining([
+    { $: { name: 'android:enforceNavigationBarContrast' }, _: 'false' },
+    { $: { name: 'android:windowLightNavigationBar' }, _: '?attr/isLightTheme' },
+  ]));
+});
 
 it('gives the Android theme the palette tint, in both schemes', () => {
   expect(ACCENT).toEqual({ light: lightPalette.tint, dark: darkPalette.tint });

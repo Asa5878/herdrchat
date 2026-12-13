@@ -6,6 +6,17 @@ appId: dev.herdr.HerdrChat
 ---
 - runFlow: _start.yaml
 
+# Check the bottom edge against the Computers screenshot below: both panes
+# should reach the gesture area, with the floating tabs clear of the handle.
+- runFlow:
+    when:
+      platform: Android
+      visible:
+        id: sidebar-tabs
+    commands:
+      - assertVisible:
+          id: sidebar-tab-computers
+      - takeScreenshot: chats-gesture-area-${APPEARANCE}
 - tapOn: Computers
 - extendedWaitUntil:
     visible:
@@ -65,8 +76,26 @@ appId: dev.herdr.HerdrChat
     visible:
       id: files-entry-README.md
     timeout: 5000
-- tapOn:
-    id: files-devices
+# A split view keeps the computer list and navigation next to the files.
+- runFlow:
+    when:
+      visible:
+        id: tablet-sidebar
+    commands:
+      - assertVisible:
+          id: device-demo
+      - assertNotVisible:
+          id: files-devices
+      - assertVisible:
+          id: files-entry-code
+      - takeScreenshot: computers-split-${APPEARANCE}
+- runFlow:
+    when:
+      notVisible:
+        id: tablet-sidebar
+    commands:
+      - tapOn:
+          id: files-devices
 - assertVisible:
     id: device-demo
 
@@ -88,3 +117,18 @@ appId: dev.herdr.HerdrChat
     visible:
       id: chats-settings
     timeout: 5000
+
+# Check the same bottom edge outside NativeTabs and after returning. In both
+# schemes the system buttons should be legible without a full-width white band.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow: _open-settings.yaml
+      - waitForAnimationToEnd
+      - takeScreenshot: settings-navigation-area-${APPEARANCE}
+      - runFlow: _close-settings.yaml
+      - assertVisible:
+          id: chats-settings
+      - waitForAnimationToEnd
+      - takeScreenshot: chats-after-settings-${APPEARANCE}

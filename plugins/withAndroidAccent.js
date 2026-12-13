@@ -44,6 +44,10 @@ function withAndroidAccent(config) {
     for (const [name, value] of [
       ['colorAccent', '@color/colorAccent'],
       ['android:textColorHighlight', '@color/textHighlight'],
+      // On API 29+ React Native reads this flag from AppTheme. Without the
+      // contrast scrim it also leaves navigation icon brightness to the theme.
+      ['android:enforceNavigationBarContrast', 'false'],
+      ['android:windowLightNavigationBar', '?attr/isLightTheme'],
     ]) {
       mod.modResults = AndroidConfig.Styles.assignStylesValue(mod.modResults, {
         add: true,
