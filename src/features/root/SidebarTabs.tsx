@@ -16,13 +16,10 @@ export function useSidebarTabs() {
   return useSplitLayout() && (Platform.OS !== 'ios' || Platform.isPad);
 }
 
-/** The floating pill's own height: a touch target plus the padding around it. */
-const PILL_ROOM = minTouchTarget + spacing.xs * 2;
-
 /** In a sidebar the list ends above the floating tabs, not underneath them. */
 export function useTabListPadding() {
   const insets = useSafeAreaInsets();
-  return insets.bottom + PILL_ROOM + screenPadding;
+  return insets.bottom + size.sidebarTabPill + screenPadding;
 }
 
 const tabs = [

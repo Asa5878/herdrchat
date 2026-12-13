@@ -48,6 +48,8 @@ export const size = {
   quoteBar: 3,
   /** Readable tablet column; narrow windows and phones still use their full width. */
   contentMaxWidth: 840,
+  /** The sidebar's floating tab pill: a touch target plus the padding around it. */
+  sidebarTabPill: 52,
   /**
    * The chats beside the open chat (`src/lib/splitView.ts`), from the
    * narrowest window with room for both: the open iPhone Duo (669 pt), and
