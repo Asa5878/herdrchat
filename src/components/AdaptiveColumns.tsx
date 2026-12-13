@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { Platform, useWindowDimensions, View } from 'react-native';
+import { Dimensions, Platform, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { isFoldableModel, sidebarWidth, type SplitSizes } from '@/lib/splitView';
+import { isFoldableModel, isSplitDeviceClass, sidebarWidth, type SplitSizes } from '@/lib/splitView';
 import { useTheme } from '@/theme/ThemeProvider';
 import { size } from '@/theme/tokens';
 import { deviceModelId } from '../../modules/herdr-device/src';
@@ -15,12 +15,18 @@ const splitSizes: SplitSizes = {
 };
 
 /**
- * An iPad, or an iPhone that unfolds: a chat or a terminal opens as the
- * detail of the chats screen, never as a pushed screen, at any width. That is
- * what lets an iPhone Duo fold and unfold under an open chat without losing it.
+ * An iPad, an iPhone that unfolds, or an Android tablet: a chat or a terminal
+ * opens as the detail of the chats screen, never as a pushed screen, at any
+ * width. That is what lets an iPhone Duo fold and unfold under an open chat
+ * without losing it, and an Android tablet show the two columns iOS has.
  */
 export function isSplitDevice(): boolean {
-  return Platform.OS === 'ios' && (Platform.isPad || isFoldableModel(deviceModelId()));
+  return isSplitDeviceClass(
+    Platform.OS,
+    Platform.OS === 'ios' && Platform.isPad,
+    isFoldableModel(deviceModelId()),
+    Dimensions.get('window')
+  );
 }
 
 /** The sidebar's width when the chats stand beside the detail, or null for one column. */
@@ -48,7 +54,7 @@ export function AdaptiveColumns({ sidebar, children }: { sidebar: ReactNode; chi
   const { colors } = useTheme();
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.systemBackground }}>
-      {width !== null && (
+      {width !== null && sidebar !== null && (
         <View key="sidebar" testID="tablet-sidebar" style={{ width, borderRightWidth: 1, borderRightColor: colors.separator }}>
           <SafeAreaProvider testID="sidebar-safe-area">{sidebar}</SafeAreaProvider>
         </View>

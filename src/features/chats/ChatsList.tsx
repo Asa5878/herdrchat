@@ -3,13 +3,13 @@ import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, RefreshControl, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showActionSheet } from '@/components/ActionSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { Header } from '@/components/Header';
 import { Screen } from '@/components/Screen';
+import { useTabListPadding } from '@/features/root/SidebarTabs';
 import { agentRowKey, isAgentRow } from './agentRows';
 import { ChatListItem, type LayoutButton } from './ChatListItem';
 import { ChatSearch } from './ChatSearch';
@@ -57,7 +57,7 @@ import { setSetting } from '@/state/db';
 import { saveSetting } from '@/state/saveSetting';
 import { encodeBool, useSettings } from '@/state/settings';
 import { useTheme } from '@/theme/ThemeProvider';
-import { screenPadding, size, spacing } from '@/theme/tokens';
+import { screenPadding, spacing } from '@/theme/tokens';
 
 /**
  * Chats, the app's root, in one of two views picked from its title
@@ -175,7 +175,7 @@ function ChatsForServer({ selectedWorkspaceId, selectedConnectionId, selectedTer
     ? null : `${terminalConnectionId}\n${terminalPaneId}`;
   const reads = useListReads(db, connectionIds.join('\n'), open, refresh);
   const listExtra = useMemo(() => ({ open, reads, openTerminalKey }), [open, reads, openTerminalKey]);
-  const insets = useSafeAreaInsets();
+  const paddingBottom = useTabListPadding();
 
   const actions = useChatActions<ListedChat>({
     client,
@@ -379,7 +379,7 @@ function ChatsForServer({ selectedWorkspaceId, selectedConnectionId, selectedTer
             {/* Not under a host that could not be reached: its usage would
                 be as stale as its chats. */}
             {error === null && (
-              <View style={{ paddingHorizontal: screenPadding, paddingBottom: insets.bottom + size.floatingBarClearance }}>
+              <View style={{ paddingHorizontal: screenPadding, paddingBottom }}>
                 <UsageFooter host={connection} transport={client?.transport ?? null} />
               </View>
             )}
@@ -405,9 +405,7 @@ function ChatsForServer({ selectedWorkspaceId, selectedConnectionId, selectedTer
           maintainVisibleContentPosition={{ disabled: true }}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
-          // The list runs under the floating tab bar and the home indicator, so
-          // the last row has to be able to scroll clear of both.
-          contentContainerStyle={{ paddingHorizontal: screenPadding, paddingBottom: insets.bottom + size.floatingBarClearance }}
+          contentContainerStyle={{ paddingHorizontal: screenPadding, paddingBottom }}
           // Below the rows, not above them: the host answers the integration
           // check after the list has drawn, and a banner arriving on top pushed
           // every row down under a finger that was about to tap one (#4

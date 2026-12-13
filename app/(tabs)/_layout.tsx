@@ -1,6 +1,7 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { Platform } from 'react-native';
 
+import { useSidebarTabs } from '@/features/root/SidebarTabs';
 import { useBadge } from '@/state/badge';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -17,8 +18,8 @@ import { useTheme } from '@/theme/ThemeProvider';
  * On an iPhone Duo the system moves this bar into the strip on the right
  * edge (its cover screen, and the open screen in landscape), because it is a
  * real `UITabBarController`; a JS bar never would. That needs a build
- * against the iOS 27.1 SDK. The bar is never hidden here: on the Duo it
- * stands beside an open chat, not on its composer.
+ * against the iOS 27.1 SDK. Only split tablets hide the system bar: they
+ * keep this navigator mounted and put its two controls below the sidebar.
  *
  * The API is still `unstable_` and may change; the blast radius is one file.
  */
@@ -27,13 +28,18 @@ export default function TabsLayout() {
   // Blocked agents plus unread threads, written by the chats list: with
   // Computers open, the badge is the one thing that still says a chat wants you.
   const attention = useBadge((state) => state.count);
+  const sidebarTabs = useSidebarTabs();
+  // Android still insets the entire screen when the native bar is hidden.
+  // Let both panes paint to the bottom; their controls already clear the gesture area.
+  const edgeToEdge = Platform.OS === 'android' && sidebarTabs;
 
   return (
     <NativeTabs
+      hidden={sidebarTabs}
       tintColor={colors.tint}
       badgeBackgroundColor={colors.attention}
       minimizeBehavior={Platform.OS === 'ios' && Platform.isPad ? 'never' : 'onScrollDown'}>
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="index" disableAutomaticContentInsets={edgeToEdge}>
         <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' }} md="forum" />
         <NativeTabs.Trigger.Label>Chats</NativeTabs.Trigger.Label>
         {/* Rendered conditionally rather than as an empty string: a badge whose
@@ -41,7 +47,7 @@ export default function TabsLayout() {
         {attention > 0 && <NativeTabs.Trigger.Badge>{String(attention)}</NativeTabs.Trigger.Badge>}
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="computers">
+      <NativeTabs.Trigger name="computers" disableAutomaticContentInsets={edgeToEdge}>
         <NativeTabs.Trigger.Icon sf={{ default: 'desktopcomputer', selected: 'desktopcomputer' }} md="computer" />
         <NativeTabs.Trigger.Label>Computers</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>

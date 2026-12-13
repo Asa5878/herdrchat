@@ -39,6 +39,27 @@ appId: dev.herdr.HerdrChat
       text: 'notes · .*'
     timeout: 10000
 - assertVisible: .*high effort.*
+# On a wide tablet the header and composer should line up with the wider thread.
+- runFlow:
+    when:
+      visible:
+        id: sidebar-tabs
+    commands:
+      - setOrientation: LANDSCAPE_LEFT
+      - waitForAnimationToEnd
+      - tapOn:
+          id: sidebar-tab-computers
+      - assertVisible:
+          id: device-demo
+      - tapOn:
+          id: sidebar-tab-chats
+      - assertVisible:
+          id: bubble-d2-2
+      - assertVisible:
+          id: composer-input
+      - takeScreenshot: thread-wide-${APPEARANCE}
+      - setOrientation: PORTRAIT
+      - waitForAnimationToEnd
 
 # A run of tool calls folds into one line and opens onto its calls.
 - tapOn:

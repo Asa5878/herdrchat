@@ -3,6 +3,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
 import ChatsList from '@/features/chats/ChatsList';
 import { useShownDetail } from '@/features/chats/useShownDetail';
+import { SidebarTabs } from '@/features/root/SidebarTabs';
 import { usePendingPaneOpen } from '@/features/spaces/usePendingPaneOpen';
 import { terminalBackControl } from '@/features/terminal/backControl';
 import TerminalScreen from '@/features/terminal/TerminalScreen';
@@ -31,11 +32,14 @@ export default function ChatsScreen() {
   const selected = chat?.workspaceId;
   return (
     <AdaptiveColumns sidebar={
-      <ChatsList
-        selectedWorkspaceId={selected}
-        selectedConnectionId={chat?.connectionId}
-        selectedTerminal={terminal === null ? undefined : { connectionId: terminal.connectionId, paneId: terminal.paneId }}
-      />
+      <>
+        <ChatsList
+          selectedWorkspaceId={selected}
+          selectedConnectionId={chat?.connectionId}
+          selectedTerminal={terminal === null ? undefined : { connectionId: terminal.connectionId, paneId: terminal.paneId }}
+        />
+        <SidebarTabs active="Chats" />
+      </>
     }>
       {chat !== null ? (
         // Keyed by pane too, so moving between a workspace and one of its

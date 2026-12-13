@@ -25,7 +25,7 @@ import { useRemoteFolder } from './useRemoteFolder';
  * screen. Opened from the Computers tab. See `lib/files/remoteFiles` for how,
  * and for the size cap.
  */
-export function FolderBrowser({ device, onClose }: { device: Device; onClose: () => void }) {
+export function FolderBrowser({ device, onClose }: { device: Device; onClose?: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const client = clientFor(device.connection);
@@ -97,7 +97,7 @@ export function FolderBrowser({ device, onClose }: { device: Device; onClose: ()
         onMenu={folder.reload}
       />
       <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: screenPadding, paddingBottom: spacing.sm }}>
-        <Chip symbol="chevron.left" label="Computers" testID="files-devices" onPress={onClose} />
+        {onClose && <Chip symbol="chevron.left" label="Computers" testID="files-devices" onPress={onClose} />}
         {up !== null && <Chip symbol="arrow.up" label="Up" testID="files-up" onPress={() => setPath(up)} />}
         {shown !== null && (
           <Text variant="caption" color="secondary" mono numberOfLines={1} style={{ flex: 1, alignSelf: 'center' }}>
@@ -112,7 +112,7 @@ export function FolderBrowser({ device, onClose }: { device: Device; onClose: ()
           <Text variant="footnote" color="secondary">{busy}</Text>
         </View>
       )}
-      <ScrollView contentContainerStyle={{ paddingHorizontal: screenPadding, paddingBottom: insets.bottom + size.floatingBarClearance }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: screenPadding, paddingBottom: insets.bottom + (onClose ? size.floatingBarClearance : screenPadding) }}>
         {folder.loading && folder.listing === null ? <ActivityIndicator style={{ marginTop: spacing.xl }} color={colors.tint} /> : null}
         {folder.listing?.entries.length === 0 && <Text variant="subhead" color="secondary" style={{ padding: spacing.md }}>This folder is empty.</Text>}
         {folder.listing?.entries.map((entry) => (

@@ -4,6 +4,8 @@ import * as Native from 'react-native';
 
 import ChatsScreen from '../../../../app/(tabs)/index';
 import ThreadRoute from '../../../../app/chat/[workspaceId]';
+import ComputersScreen from '@/features/devices/ComputersScreen';
+import { useBadge } from '@/state/badge';
 import { openChat } from '../navigation';
 import { useChatSelection } from '@/state/chatSelection';
 
@@ -11,10 +13,21 @@ let mockConnectionId = 'host-a';
 let mockHydrated = true;
 const mockPush = jest.fn();
 const mockDismissTo = jest.fn();
+const mockNavigate = jest.fn();
+
+jest.mock('@/features/devices/useDevices', () => ({
+  useDevices: () => [{ connection: { id: 'host-a' }, name: 'Mac', detail: 'demo@mac' }],
+}));
+jest.mock('@/features/files/useRemoteFolder', () => ({
+  useRemoteFolder: (_client: unknown, path: string | null) => ({
+    listing: { path: path ?? '/home', entries: path ? [] : [{ kind: 'dir', name: 'code', size: 0 }] },
+    loading: false, error: null, reload: jest.fn(),
+  }),
+}));
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ workspaceId: 'w2', title: 'Notes' }),
-  useRouter: () => ({ back: jest.fn() }),
+  useRouter: () => ({ back: jest.fn(), navigate: mockNavigate }),
   useFocusEffect: (effect: () => void) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
     useEffect(effect, [effect]);
@@ -30,6 +43,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
 // Each column is a safe-area provider; the real one waits for native insets.
 jest.mock('react-native-safe-area-context', () => jest.requireActual<{ default: object }>('react-native-safe-area-context/jest/mock').default);
 jest.mock('@/state/connections', () => ({
+  clientFor: () => null,
   useSelectedConnection: () => ({ id: mockConnectionId }),
   useConnections: (selector: (state: { hydrated: boolean; connections: never[] }) => unknown) =>
     selector({ hydrated: mockHydrated, connections: [] }),
@@ -121,6 +135,32 @@ it('carries the pane into the route on a phone and into the selection on iPad', 
   });
 });
 
+it('keeps the tablet tabs and chat badge beside the open folder, and the folder across resizing', async () => {
+  useBadge.getState().setCount(7);
+  const screen = await render(<ChatsScreen />);
+  expect(screen.getByRole('tab', { name: 'Chats', selected: true })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Computers' }));
+  expect(mockNavigate).toHaveBeenCalledWith('/computers');
+
+  await screen.rerender(<ComputersScreen />);
+  await fireEvent.press(screen.getByTestId('device-files-host-a'));
+  await fireEvent.press(screen.getByTestId('files-entry-code'));
+  expect(screen.getByTestId('device-host-a')).toBeOnTheScreen();
+  expect(screen.queryByTestId('files-devices')).toBeNull();
+  expect(screen.getByRole('tab', { name: 'Chats' })).toHaveProp('accessibilityValue', { text: '7 chats need you' });
+  windowAt(600);
+  await screen.rerender(<ComputersScreen />);
+  expect(screen.queryByTestId('sidebar-tabs')).toBeNull();
+  expect(screen.getByTestId('files-devices')).toBeOnTheScreen();
+  expect(screen.getByText('/home/code')).toBeOnTheScreen();
+  windowAt(1032);
+  await screen.rerender(<ComputersScreen />);
+  expect(screen.getByText('/home/code')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Chats' }));
+  expect(mockNavigate).toHaveBeenLastCalledWith('/');
+  await act(() => useBadge.getState().setCount(0));
+});
+
 it('keeps the selected detail and draft mounted across width changes, with back only when compact', async () => {
   const screen = await render(<ChatsScreen />);
   expect(screen.getByTestId('tablet-sidebar')).toBeOnTheScreen();
@@ -160,6 +200,7 @@ it('keeps the open chat and its draft as an iPhone Duo folds and unfolds, with b
   const screen = await render(<ChatsScreen />);
   expect(screen.getByTestId('tablet-sidebar')).toBeOnTheScreen();
   expect(screen.queryByText('Back')).toBeNull();
+  expect(screen.queryByTestId('sidebar-tabs')).toBeNull();
   await fireEvent.changeText(screen.getByTestId('draft'), 'Typed open');
   folded();
   await screen.rerender(<ChatsScreen />);

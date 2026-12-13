@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
+import { AdaptiveColumns } from '@/components/AdaptiveColumns';
 import { EmptyState } from '@/components/EmptyState';
 import { Header } from '@/components/Header';
 import { Screen } from '@/components/Screen';
 import { FolderBrowser } from '@/features/files/FolderBrowser';
+import { SidebarTabs, useSidebarTabs } from '@/features/root/SidebarTabs';
 import { MAX_TRANSFER_BYTES } from '@/lib/files/remoteFiles';
 import { useSelectedConnection } from '@/state/connections';
 import { DeviceList } from './DeviceList';
@@ -23,8 +25,8 @@ export default function ComputersScreen() {
   // A computer that left the list (its host removed) closes its folders.
   const open = browsing !== null && devices.some((item) => item.connection.id === browsing.connection.id) ? browsing : null;
 
-  if (open !== null) return <FolderBrowser key={open.connection.id} device={open} onClose={() => setBrowsing(null)} />;
-  return (
+  const wide = useSidebarTabs();
+  const list = (
     <Screen>
       <Header title="Computers" subtitle={host?.name ?? null} onSubtitlePress={() => router.navigate('/hosts')} />
       {devices.length === 0 ? (
@@ -38,6 +40,7 @@ export default function ComputersScreen() {
       ) : (
         <DeviceList
           devices={devices}
+          selectedId={open?.connection.id}
           footer={`Files travel over the same SSH connection as your chats, up to ${MAX_TRANSFER_BYTES / 1024 / 1024} MB each. The terminal opens your login shell.`}
           onFiles={setBrowsing}
           onTerminal={(device) =>
@@ -49,5 +52,17 @@ export default function ComputersScreen() {
         />
       )}
     </Screen>
+  );
+
+  return (
+    <AdaptiveColumns sidebar={wide ? <>{list}<SidebarTabs active="Computers" /></> : null}>
+      {open !== null ? (
+        <FolderBrowser key={open.connection.id} device={open} onClose={wide ? undefined : () => setBrowsing(null)} />
+      ) : wide ? (
+        <Screen>
+          <EmptyState symbol="folder" title="Browse files" body="Choose a computer’s folder on the left to see its files here." />
+        </Screen>
+      ) : list}
+    </AdaptiveColumns>
   );
 }
