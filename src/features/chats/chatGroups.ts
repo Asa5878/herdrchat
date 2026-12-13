@@ -1,5 +1,6 @@
 import { agentName } from '@/lib/herdr/models';
 import type { AgentRow } from './agentRows';
+import { DOING_GRACE_MS } from '@/state/chatActivity';
 import type { HostRef } from './listedChat';
 import type { ChatSummary, PaneSummary } from './useWorkspaces';
 
@@ -93,11 +94,13 @@ function chatSearch(query: string) {
   return (fields: readonly string[]) => fields.some((field) => field.toLowerCase().includes(needle));
 }
 
+const DOING_CHAT_LIMIT = 20;
 const RECENT_CHAT_LIMIT = 30;
 
 export function groupChatActivity(
   conversations: readonly AgentRow[],
-  query: string
+  query: string,
+  now = Date.now()
 ): ChatListItem<AgentRow>[] {
   const found = chatSearch(query);
   const matches = conversations.filter((chat) => chatMatches(chat, found)).map((chat) => {
@@ -106,13 +109,23 @@ export function groupChatActivity(
     const status = chat.panes[0]?.status ?? chat.status;
     return status === chat.status ? chat : { ...chat, status };
   });
-  const doing = matches.filter((chat) => chat.status === 'working');
-  const recently = matches.flatMap((chat) => {
-    const timestamp = chat.preview?.timestamp;
-    return timestamp == null ? [] : [{ chat, timestamp }];
-  }).sort((a, b) => b.timestamp - a.timestamp)
-    .slice(0, RECENT_CHAT_LIMIT)
-    .map(({ chat }) => chat);
+  const doing = matches.filter((chat) => chat.status === 'working' ||
+    (chat.completedAt !== null && now - chat.completedAt < DOING_GRACE_MS))
+    .sort((a, b) => {
+      if (a.status === 'working') return b.status === 'working' ? 0 : -1;
+      if (b.status === 'working') return 1;
+      return (b.completedAt ?? 0) - (a.completedAt ?? 0);
+    })
+    .slice(0, DOING_CHAT_LIMIT);
+  // Hosts can identify a conversation before its transcript preview arrives.
+  // Keep those rows after dated previews, in the order the host reported them.
+  const recently = matches
+    .filter((chat) => chat.preview !== null || chat.sessionSig !== null || chat.panes.some(
+      ({ agent }) => agent.completionSeq != null
+    ))
+    .sort((a, b) => (b.preview?.timestamp ?? Number.MIN_SAFE_INTEGER) -
+      (a.preview?.timestamp ?? Number.MIN_SAFE_INTEGER))
+    .slice(0, RECENT_CHAT_LIMIT);
 
   const section = (id: ActivityGroupId, title: string, chats: readonly AgentRow[]): ChatListItem<AgentRow>[] =>
     chats.length === 0 ? [] : [

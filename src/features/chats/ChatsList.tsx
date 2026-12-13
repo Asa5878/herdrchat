@@ -124,6 +124,11 @@ function ChatsForServer({ selectedWorkspaceId, selectedConnectionId, selectedTer
   const [query, setQuery] = useState('');
   const prefs = useChatPrefs(db, connection, summaries, connectionIds);
   const listMode = useSettings((state) => state.listMode);
+  const [activityNow, setActivityNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setActivityNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const list = useRef<FlashListRef<ListItemWithTerminals<ListedChat>>>(null);
   // The other view opens at its top, at Needs you, as Mail does after a
   // filter change: the same list under new rows kept the old offset, and
@@ -133,8 +138,8 @@ function ChatsForServer({ selectedWorkspaceId, selectedConnectionId, selectedTer
     saveSetting(db, 'listMode', mode);
   }, [db]);
   const rows = useMemo(
-    () => chatListRows(listMode, summaries, query, prefs.pinnedAt, isTerminalAvailable),
-    [listMode, summaries, query, prefs.pinnedAt]
+    () => chatListRows(listMode, summaries, query, prefs.pinnedAt, isTerminalAvailable, activityNow),
+    [listMode, summaries, query, prefs.pinnedAt, activityNow]
   );
   const { keyChanged, storedPin, fixing, recover } = useHostRecovery({ connection, client, error, errorCode, refresh });
   // The selection names the pane too; the prop only says which workspace, and

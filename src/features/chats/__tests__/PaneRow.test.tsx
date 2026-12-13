@@ -1,6 +1,7 @@
 import { fireEvent, render } from '@testing-library/react-native';
 
 import { PaneRow } from '../PaneRow';
+import { formatListTime } from '../ChatRow';
 import type { AgentInfo } from '@/lib/herdr/models';
 import type { ChatSummary, PaneSummary } from '../useWorkspaces';
 
@@ -14,6 +15,19 @@ const agent = (paneId: string, kind: string, cwd: string): AgentInfo => ({
   workspaceId: 'w6', agentSession: null, stateChangeSeq: null, completionSeq: null, inputPending: false, name: null, title: null,
 });
 const p1: PaneSummary = { paneId: 'w6:p1', agent: agent('w6:p1', 'claude', '/home/demo/api'), sessionSig: 'a', status: 'idle', preview: null, sessionTitle: null, agentName: null };
+
+it.each([false, true])('uses saved pane text only when the live fields are absent (live: %s)', async (live) => {
+  const pane = {
+    ...p1,
+    storedTitle: 'Saved pane topic',
+    storedLastMessage: 'Saved pane message',
+    sessionTitle: live ? 'Live pane topic' : null,
+    preview: live ? { text: 'Live pane message', timestamp: null, fromUser: false } : null,
+  };
+  const screen = await render(<PaneRow summary={api} pane={pane} unread={false} onPress={jest.fn()} />);
+  expect(screen.getByText(live ? 'Live pane topic' : 'Saved pane topic')).toBeOnTheScreen();
+  expect(screen.getByText(live ? 'Live pane message' : 'Saved pane message')).toBeOnTheScreen();
+});
 const p2: PaneSummary = {
   paneId: 'w6:p2', agent: agent('w6:p2', 'codex', '/home/demo/api/web'), sessionSig: 'b', status: 'idle',
   preview: { text: 'Fixed the toolbar', timestamp: Date.UTC(2026, 7, 19, 10, 5), fromUser: false },
@@ -39,6 +53,20 @@ it('says when its own agent is waiting, whatever the workspace says', async () =
   const screen = await render(<PaneRow summary={api} pane={{ ...p1, status: 'blocked' }} unread={false} onPress={jest.fn()} />);
   expect(screen.getByText('Waiting for your input')).toBeOnTheScreen();
   expect(screen.getByTestId('pane-row-w6:p1').props.accessibilityLabel).toBe('Claude in api, demo/api, Waiting for you');
+});
+
+it('shows its latest message time while its agent is working', async () => {
+  const working: PaneSummary = { ...p2, status: 'working' };
+  const screen = await render(<PaneRow summary={api} pane={working} unread={false} onPress={jest.fn()} />);
+  expect(screen.getByText(formatListTime(working.preview?.timestamp ?? 0))).toBeOnTheScreen();
+  expect(screen.queryByText('now')).toBeNull();
+});
+
+it('uses saved activity until a transcript timestamp arrives', async () => {
+  const at = Date.now();
+  const withActivity: PaneSummary = { ...p1, activityAt: at };
+  const screen = await render(<PaneRow summary={api} pane={withActivity} unread={false} onPress={jest.fn()} />);
+  expect(screen.getByText(formatListTime(at))).toBeOnTheScreen();
 });
 
 // Titled by its session, as the workspace chat's row is; the card above it

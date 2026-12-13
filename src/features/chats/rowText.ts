@@ -32,6 +32,7 @@ export function rowTitle(summary: ChatSummary): string {
   return chatTitle({
     sessionTitle: multi ? null : summary.sessionTitle,
     agentName: multi ? null : summary.agentName,
+    storedTitle: multi ? null : summary.storedTitle,
     workspaceLabel: summary.title,
     workspaceId: summary.workspaceId,
     // One agent's row of a workspace running several (`agentRows`) is titled
@@ -100,6 +101,7 @@ export function paneTitle(summary: ChatSummary, pane: PaneSummary): string {
   return chatTitle({
     sessionTitle: pane.sessionTitle,
     agentName: pane.agentName,
+    storedTitle: pane.storedTitle,
     workspaceLabel: summary.title,
     workspaceId: summary.workspaceId,
   });

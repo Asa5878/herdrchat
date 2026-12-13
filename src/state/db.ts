@@ -106,6 +106,25 @@ export async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
       PRIMARY KEY (connection_id, workspace_id)
     );
 
+    -- The newest activity this phone observed for each pane, and the first time
+    -- it saw a turn finish. herdr has no wall-clock completion field, so this
+    -- phone's observation supplies the two-hour Doing window and a time for a
+    -- card whose transcript snippet is not available yet.
+    CREATE TABLE IF NOT EXISTS chat_activity (
+      connection_id TEXT NOT NULL,
+      workspace_id  TEXT NOT NULL,
+      pane_id       TEXT NOT NULL,
+      session_sig   TEXT,
+      activity_at   INTEGER NOT NULL,
+      completed_at  INTEGER,
+      status        TEXT NOT NULL,
+      completion_seq INTEGER,
+      activity_stamp TEXT NOT NULL,
+      title         TEXT,
+      last_message  TEXT,
+      PRIMARY KEY (connection_id, pane_id)
+    );
+
     -- Superseded by thread_reads. Safe to drop unconditionally: the old table
     -- had no session_sig and nothing ever wrote to it, so there is no state to
     -- migrate. Named differently on purpose, so this DROP cannot delete the new
@@ -119,6 +138,15 @@ export async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   `);
 
   await addColumnIfMissing(db, 'connections', 'session_name', "TEXT NOT NULL DEFAULT ''");
+  await addColumnIfMissing(db, 'chat_activity', 'title', 'TEXT');
+  await addColumnIfMissing(db, 'chat_activity', 'last_message', 'TEXT');
+  await inTransaction(db, () => db.execAsync(`
+    UPDATE chat_activity SET completed_at = NULL
+    WHERE completed_at = activity_at AND NOT EXISTS (
+      SELECT 1 FROM settings WHERE key = 'chatActivity.observedCompletion'
+    );
+    INSERT OR IGNORE INTO settings (key, value) VALUES ('chatActivity.observedCompletion', '1');
+  `));
 }
 
 /**
@@ -207,7 +235,7 @@ export async function deleteConnection(db: SQLite.SQLiteDatabase, id: string): P
     // removed. Leaving them behind also let a re-added host inherit another
     // host's prompt history, because connection ids are reused from the row
     // that made them.
-    for (const table of ['messages', 'tail_cursors', 'thread_reads', 'chat_prefs', 'prompts']) {
+    for (const table of ['messages', 'tail_cursors', 'thread_reads', 'chat_prefs', 'chat_activity', 'prompts']) {
       await db.runAsync(`DELETE FROM ${table} WHERE ${UNDER_CONNECTION}`, id, id, id);
     }
   });
@@ -311,6 +339,87 @@ export async function saveChatPref(
     sessionSig,
     pinnedAt,
     muted ? 1 : 0
+  );
+}
+
+// MARK: - Chat activity
+
+export interface StoredChatActivity {
+  connectionId: string;
+  workspaceId: string;
+  paneId: string;
+  sessionSig: string | null;
+  activityAt: number;
+  completedAt: number | null;
+  status: string;
+  completionSeq: number | null;
+  activityStamp: string;
+  title: string | null;
+  lastMessage: string | null;
+}
+
+/** The activity observations saved on this phone for every host. */
+export async function loadChatActivity(
+  db: SQLite.SQLiteDatabase
+): Promise<StoredChatActivity[]> {
+  const rows = await db.getAllAsync<{
+    connection_id: string;
+    workspace_id: string;
+    pane_id: string;
+    session_sig: string | null;
+    activity_at: number;
+    completed_at: number | null;
+    status: string;
+    completion_seq: number | null;
+    activity_stamp: string;
+    title: string | null;
+    last_message: string | null;
+  }>('SELECT * FROM chat_activity');
+  return rows.map((row) => ({
+    connectionId: row.connection_id,
+    workspaceId: row.workspace_id,
+    paneId: row.pane_id,
+    sessionSig: row.session_sig,
+    activityAt: row.activity_at,
+    completedAt: row.completed_at,
+    status: row.status,
+    completionSeq: row.completion_seq,
+    activityStamp: row.activity_stamp,
+    title: row.title,
+    lastMessage: row.last_message,
+  }));
+}
+
+export async function saveChatActivity(
+  db: SQLite.SQLiteDatabase,
+  activity: StoredChatActivity
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO chat_activity
+       (connection_id, workspace_id, pane_id, session_sig, activity_at,
+        completed_at, status, completion_seq, activity_stamp, title, last_message)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (connection_id, pane_id) DO UPDATE SET
+       workspace_id = excluded.workspace_id,
+       session_sig = excluded.session_sig,
+       activity_at = excluded.activity_at,
+       completed_at = excluded.completed_at,
+       status = excluded.status,
+       completion_seq = excluded.completion_seq,
+       activity_stamp = excluded.activity_stamp,
+       title = excluded.title,
+       last_message = excluded.last_message`,
+    activity.connectionId,
+    activity.workspaceId,
+    activity.paneId,
+    activity.sessionSig,
+    activity.activityAt,
+    activity.completedAt,
+    activity.status,
+    activity.completionSeq,
+    activity.activityStamp,
+    activity.title,
+    activity.lastMessage
   );
 }
 
@@ -477,6 +586,7 @@ export async function clearCachedMessages(db: SQLite.SQLiteDatabase): Promise<vo
   await inTransaction(db, async () => {
     await db.runAsync('DELETE FROM messages');
     await db.runAsync('DELETE FROM tail_cursors');
+    await db.runAsync('UPDATE chat_activity SET last_message = NULL WHERE last_message IS NOT NULL');
   });
 }
 

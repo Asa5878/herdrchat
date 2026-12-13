@@ -130,6 +130,25 @@ beforeEach(() => {
   useChatSelection.setState({ detail: null });
 });
 
+it('shows Recently when known conversations have no transcript timestamps', async () => {
+  const original = mockSummaries;
+  const solo = original.find((summary) => summary.workspaceId === 'w2')!;
+  mockSummaries = [{
+    ...solo,
+    sessionSig: 'release-session',
+    preview: null,
+    panes: solo.panes.map((pane) => ({ ...pane, sessionSig: 'release-session', preview: null, status: 'working' })),
+  }];
+  try {
+    const screen = await render(<ChatsList />);
+    expect(screen.getByTestId('chat-group-doing')).toBeOnTheScreen();
+    expect(screen.getByTestId('chat-group-recently')).toBeOnTheScreen();
+    expect(screen.getByTestId('chat-row-recently-w2')).toBeOnTheScreen();
+  } finally {
+    mockSummaries = original;
+  }
+});
+
 // The footer reads its host every few seconds. Under a host whose poll had
 // stopped (a changed key, a failed login) it kept asking, and reconnecting.
 it('draws the Claude usage footer under the rows, but not while the host is failing', async () => {

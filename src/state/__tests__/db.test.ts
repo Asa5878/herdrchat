@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { clearCachedMessages, clearConnectionSettings, clearPrompts, deleteConnection, inTransaction, loadChatPrefs, saveChatPref } from '../db';
+import { clearCachedMessages, clearConnectionSettings, clearPrompts, deleteConnection, inTransaction, loadChatActivity, loadChatPrefs, migrate, saveChatActivity, saveChatPref } from '../db';
 
 it('clears all transcript content, but leaves credentials and host rows alone', async () => {
   const runAsync = jest.fn(async () => undefined);
@@ -10,6 +10,7 @@ it('clears all transcript content, but leaves credentials and host rows alone', 
   await clearCachedMessages(db);
   expect(runAsync.mock.calls).toEqual([
     ['DELETE FROM messages'], ['DELETE FROM tail_cursors'],
+    ['UPDATE chat_activity SET last_message = NULL WHERE last_message IS NOT NULL'],
   ]);
   await clearPrompts(db, 'host');
   expect(runAsync).toHaveBeenLastCalledWith('DELETE FROM prompts WHERE connection_id = ?', 'host');
@@ -106,17 +107,41 @@ function realDb() {
   const raw = new sqlite!.DatabaseSync(':memory:');
   const db = {
     runAsync: async (sql: string, ...params: unknown[]) => raw.prepare(sql).run(...params),
+    execAsync: async (sql: string) => raw.exec(sql),
+    getAllAsync: async (sql: string) => raw.prepare(sql).all(),
     withTransactionAsync: async (task: () => Promise<void>) => task(),
   } as unknown as SQLiteDatabase;
   return { raw, db };
 }
+
+itWithSqlite('migrates old activity rows twice and round-trips their conversation text', async () => {
+  const { raw, db } = realDb();
+  raw.exec(`
+    CREATE TABLE chat_activity (
+      connection_id TEXT NOT NULL, workspace_id TEXT NOT NULL, pane_id TEXT NOT NULL,
+      session_sig TEXT, activity_at INTEGER NOT NULL, completed_at INTEGER,
+      status TEXT NOT NULL, completion_seq INTEGER, activity_stamp TEXT NOT NULL,
+      PRIMARY KEY (connection_id, pane_id)
+    );
+    INSERT INTO chat_activity VALUES ('host', 'workspace', 'pane', 'session', 1000, 1000, 'done', 12, 'stamp');
+  `);
+  await migrate(db);
+  const [original] = await loadChatActivity(db);
+  expect(original).toMatchObject({ activityAt: 1000, completedAt: null, title: null, lastMessage: null });
+  const updated = { ...original!, activityAt: 2000, completedAt: 2000, title: 'Toolbar', lastMessage: 'Buttons updated' };
+  await saveChatActivity(db, updated);
+  await migrate(db);
+  expect(await loadChatActivity(db)).toEqual([updated]);
+  await clearCachedMessages(db);
+  expect(await loadChatActivity(db)).toEqual([{ ...updated, lastMessage: null }]);
+});
 
 // A machine's chats are filed under `<host>/<machine>`. Removing the host left
 // them behind, and a host re-added under the same id opened its machines on
 // the removed one's history.
 itWithSqlite('deletes a host\'s rows and its machines\' rows, and nothing of its neighbours', async () => {
   const { raw, db } = realDb();
-  const tables = ['messages', 'tail_cursors', 'thread_reads', 'chat_prefs', 'prompts'];
+  const tables = ['messages', 'tail_cursors', 'thread_reads', 'chat_prefs', 'chat_activity', 'prompts'];
   raw.exec('CREATE TABLE connections (id TEXT)');
   for (const table of tables) raw.exec(`CREATE TABLE ${table} (connection_id TEXT)`);
   const ids = ['h1', 'h1/m1', 'h1/m2', 'h10', 'h10/m1', 'h_', 'x/h1'];

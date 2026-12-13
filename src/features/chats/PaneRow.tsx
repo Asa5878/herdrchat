@@ -57,7 +57,8 @@ export const PaneRow = memo(function PaneRow({
   const provider = agentName(pane.agent.agent);
   const folder = pane.agent.cwd.split('/').filter(Boolean).slice(-2).join('/');
   const status = statusLabel(pane.status);
-  const preview = pane.preview === null ? status : `${pane.preview.fromUser ? 'You: ' : ''}${pane.preview.text}`;
+  const message = pane.preview?.text.trim() || pane.storedLastMessage;
+  const preview = !pane.preview?.text.trim() ? message ?? status : `${pane.preview.fromUser ? 'You: ' : ''}${pane.preview.text}`;
   const workspace = summary.title || summary.workspaceId;
   const where = summary.host?.label;
   const context = paneContext(pane);
@@ -86,7 +87,7 @@ export const PaneRow = memo(function PaneRow({
         accessibilityRole="button"
         accessibilityState={{ selected }}
         // The title first, when the agent has one.
-        accessibilityLabel={[title ?? '', pinned ? 'Pinned' : '', muted ? 'Muted' : '', `${provider} in ${workspace}${where === undefined ? '' : ` on ${where}`}`, folder, status, unread ? 'Unread' : '', pane.preview?.text].filter(Boolean).join(', ')}
+        accessibilityLabel={[title ?? '', pinned ? 'Pinned' : '', muted ? 'Muted' : '', `${provider} in ${workspace}${where === undefined ? '' : ` on ${where}`}`, folder, status, unread ? 'Unread' : '', message].filter(Boolean).join(', ')}
         testID={`pane-row-${rowTestKey(summary, pane.paneId)}`}
         style={({ pressed }) => ({
           flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md,
@@ -123,9 +124,9 @@ export const PaneRow = memo(function PaneRow({
 
         <View style={{ alignItems: 'center', gap: spacing.xs }}>
           <StatusMark status={pane.status} unread={unread} />
-          {working ? <Text variant="caption2" color="tint">now</Text> : pane.preview?.timestamp != null && (
-            <Text variant="caption2" color="secondary">{formatListTime(pane.preview.timestamp)}</Text>
-          )}
+          {pane.preview?.timestamp != null || pane.activityAt != null ? (
+            <Text variant="caption2" color="secondary">{formatListTime(pane.preview?.timestamp ?? pane.activityAt!)}</Text>
+          ) : working ? <Text variant="caption2" color="tint">now</Text> : null}
         </View>
       </Pressable>
     </View>

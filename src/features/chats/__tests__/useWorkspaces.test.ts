@@ -4,6 +4,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { HerdrClient } from '@/lib/herdr/client';
 import type { HostEvent } from '@/lib/herdr/events';
 import { hostVersionOf, useHostVersion } from '@/state/hostVersion';
+import { useChatActivity } from '@/state/chatActivity';
 import { decodeSnapshot } from '@/lib/herdr/models';
 import { HerdrError } from '@/lib/herdr/protocol';
 import { buildSummaries, refreshPreviews, useWorkspaces, type CachedPreview } from '../useWorkspaces';
@@ -442,6 +443,38 @@ it('summarises each agent with its own line, and the workspace with the newest',
   expect(summary?.sessionSig).toBe('sess-1,sess-2');
   // herdr said idle for the workspace; one of its agents is working.
   expect(summary?.status).toBe('working');
+});
+
+it('projects persisted Codex text onto a workspace card when the first poll has no session id', async () => {
+  const connectionId = 'persisted-codex';
+  useChatActivity.getState().hydrate([{
+    connectionId,
+    workspaceId: 'chat',
+    paneId: 'pane',
+    sessionSig: 'codex:session',
+    activityAt: 100,
+    completedAt: null,
+    status: 'working',
+    completionSeq: null,
+    activityStamp: 'saved',
+    title: 'Saved Codex topic',
+    lastMessage: 'Saved Codex reply',
+  }]);
+  const withoutSession = decodeSnapshot({
+    version: '0.9.0',
+    workspaces: [{ workspace_id: 'chat', label: 'Test', number: 1, agent_status: 'working' }],
+    agents: [{ workspace_id: 'chat', pane_id: 'pane', agent: 'codex', agent_status: 'working', cwd: '/test' }],
+  });
+  jest.spyOn(client, 'snapshot').mockResolvedValue(withoutSession);
+  const { result, unmount } = await renderHook(() => useWorkspaces(client, connectionId));
+  expect(result.current.summaries[0]).toMatchObject({
+    preview: null,
+    storedTitle: 'Saved Codex topic',
+    storedLastMessage: 'Saved Codex reply',
+    panes: [{ preview: null, storedTitle: 'Saved Codex topic', storedLastMessage: 'Saved Codex reply' }],
+  });
+  await unmount();
+  useChatActivity.getState().clearConnection(connectionId);
 });
 
 it('says a workspace needs you when any one of its agents waits on a menu', () => {

@@ -37,6 +37,10 @@ export interface AgentRow extends ListedChat {
   workspace: ListedChat;
   /** What also pins or mutes it, after its own pref (`agentPrefRow`). */
   inherits: readonly PrefRef[];
+  /** When its most recent turn finished, for Doing's grace period. */
+  completedAt: number | null;
+  /** The newest activity this phone observed. */
+  activityAt: number | null;
   /**
    * Which of its workspace's agents it is (`2 of 2`), for an agent of several
    * with no title of its own. Untitled, two agents in one folder were two
@@ -62,7 +66,17 @@ export function agentRows(summaries: readonly ListedChat[]): AgentRow[] {
     // No shells: an agent's row is shaped as a workspace holding that agent
     // and nothing else, so it is always a chat card (`spaceCardMode`), titled
     // by its session. A shell is not an agent, and has no row in this view.
-    const one: AgentRow = { ...workspace, shellPanes: [], chatKey: workspace.workspaceId, pane: null, workspace, inherits: [], ordinal: null };
+    const one: AgentRow = {
+      ...workspace,
+      shellPanes: [],
+      chatKey: workspace.workspaceId,
+      pane: null,
+      workspace,
+      inherits: [],
+      ordinal: null,
+      completedAt: workspace.panes[0]?.completedAt ?? workspace.completedAt ?? null,
+      activityAt: workspace.panes[0]?.activityAt ?? workspace.activityAt ?? null,
+    };
     // An agent that herdr could not bring back after a restart leaves no
     // pane, but it is the conversation the person most needs to hear about:
     // its row says "Couldn't restore", as its card in Spaces does.
@@ -73,6 +87,8 @@ export function agentRows(summaries: readonly ListedChat[]): AgentRow[] {
       ...workspace,
       status: pane.status,
       preview: pane.preview,
+      storedTitle: pane.storedTitle,
+      storedLastMessage: pane.storedLastMessage,
       sessionTitle: pane.sessionTitle,
       agentName: pane.agentName,
       // Its own agent only, so a search for a sibling's folder does not find
@@ -85,6 +101,8 @@ export function agentRows(summaries: readonly ListedChat[]): AgentRow[] {
       pane,
       workspace,
       ordinal: titledBySession(pane) ? null : `${index + 1} of ${count}`,
+      completedAt: pane.completedAt ?? null,
+      activityAt: pane.activityAt ?? null,
     }));
   });
 }

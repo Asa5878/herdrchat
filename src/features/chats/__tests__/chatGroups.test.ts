@@ -1,4 +1,6 @@
-import { groupChats, paneChats, spaceCardMode } from '../chatGroups';
+import { agentRows, type AgentRow } from '../agentRows';
+import { groupChatActivity, groupChats, paneChats, spaceCardMode } from '../chatGroups';
+import { listChats } from '../listedChat';
 import type { TerminalPane } from '@/lib/terminal/rows';
 import type { AgentInfo, Pane } from '@/lib/herdr/models';
 import type { ChatSummary, PaneSummary } from '../useWorkspaces';
@@ -215,4 +217,60 @@ it('lists the idle chat that finished last first, and the ones with no message a
   const items = groupChats([at('w1', 100), at('w2', null), at('w3', 300), chat('w4', 'done'), at('w5', 200)], '');
   expect(items.filter((item) => item.kind === 'chat').map((item) => item.kind === 'chat' ? item.summary.workspaceId : ''))
     .toEqual(['w3', 'w5', 'w1', 'w2', 'w4']);
+});
+
+describe('Doing retention', () => {
+  const now = Date.UTC(2026, 11, 11, 8);
+  const rowAt = (completedAt: number | null, status: AgentRow['status'] = 'idle') => {
+    const agent = agentIn('done', 'done:p1', 'claude', '/done');
+    const base = chat('done', status);
+    const { row } = (() => {
+      const rows = agentRows(listChats([{
+        ...base,
+        agents: [{ ...agent, agentStatus: status }],
+        panes: [{
+          paneId: agent.paneId,
+          agent: { ...agent, agentStatus: status },
+          sessionSig: null,
+          preview: null,
+          status,
+          sessionTitle: null,
+          agentName: null,
+          completedAt,
+        }],
+        completedAt,
+      }], 'mac', null));
+      return { row: rows[0] };
+    })();
+    if (row === undefined) throw new Error('fixture makes one row');
+    return row;
+  };
+
+  it('keeps a finished conversation in Doing for two hours', () => {
+    const rows = groupChatActivity([rowAt(now - 60 * 60 * 1000)], '', now);
+    expect(rows.map((row) => row.kind === 'group' ? row.id : 'chat')).toEqual(['doing', 'chat']);
+  });
+
+  it('removes it once two hours have passed', () => {
+    const rows = groupChatActivity([rowAt(now - 2 * 60 * 60 * 1000)], '', now);
+    expect(rows.some((row) => row.kind === 'group' && row.id === 'doing')).toBe(false);
+  });
+
+  it('keeps a busy conversation at the top of Doing', () => {
+    const rows = groupChatActivity([
+      rowAt(now - 60 * 60 * 1000),
+      rowAt(now, 'working'),
+    ], '', now);
+    expect(rows.filter((row) => row.kind === 'chat').map((row) => row.kind === 'chat' ? row.summary.status : ''))
+      .toEqual(['working', 'idle']);
+  });
+
+  it('shows at most 20 Doing conversations after ranking them', () => {
+    const finished = Array.from({ length: 25 }, (_, index) => rowAt(now - 25 + index));
+    const working = rowAt(null, 'working');
+    const rows = groupChatActivity([...finished, working], '', now);
+    expect(rows[0]).toMatchObject({ kind: 'group', id: 'doing', count: 20 });
+    expect(rows.flatMap((row) => row.kind === 'chat' ? [row.summary] : []))
+      .toEqual([working, ...finished.slice(-19).reverse()]);
+  });
 });

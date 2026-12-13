@@ -17,6 +17,7 @@ export interface TitleParts {
   agentName: string | null | undefined;
   workspaceLabel: string | null | undefined;
   workspaceId: string | null | undefined;
+  storedTitle?: string | null;
   /**
    * The folders of the workspace's panes. herdr labels a workspace after its
    * focused pane's folder and follows it until someone renames it, so a label
@@ -35,9 +36,9 @@ export interface TitleParts {
  * The herdr name comes first because someone chose it, and a name a person
  * chose wins over one the model wrote. It is null until someone sets it.
  */
-export function chatTitle({ sessionTitle, agentName, workspaceLabel, workspaceId, folders }: TitleParts): string {
+export function chatTitle({ sessionTitle, agentName, workspaceLabel, workspaceId, folders, storedTitle }: TitleParts): string {
   const chosen = folders !== undefined && isChosenLabel(workspaceLabel, folders) ? workspaceLabel : null;
-  for (const candidate of [agentName, chosen, namesSomething(sessionTitle), workspaceLabel, workspaceId]) {
+  for (const candidate of [agentName, chosen, namesSomething(sessionTitle), storedTitle, workspaceLabel, workspaceId]) {
     const trimmed = candidate?.trim() ?? '';
     if (trimmed !== '') return trimmed;
   }
@@ -58,7 +59,7 @@ export function isChosenLabel(label: string | null | undefined, folders: readonl
  * True when the title comes from the session or its agent rather than from
  * the workspace. Such a title leaves the workspace label to the line below it.
  */
-export function titledBySession(parts: Pick<TitleParts, 'sessionTitle' | 'agentName'>): boolean {
+export function titledBySession(parts: Pick<TitleParts, 'sessionTitle' | 'agentName' | 'storedTitle'>): boolean {
   return chatTitle({ ...parts, workspaceLabel: null, workspaceId: null }) !== '';
 }
 

@@ -7,6 +7,7 @@ import { useDeviceIcons } from './deviceIcons';
 import { loadHostThemes, mirrorHostThemes } from './hostTheme';
 import { loadSlashCatalogues, mirrorSlashCatalogues } from './slashCommands';
 import { loadUsageConsent } from './usage';
+import { loadChatActivities, mirrorChatActivity } from './chatActivity';
 import { decodeListMode } from '@/lib/listModes';
 import {
   SETTINGS_DEFAULTS,
@@ -36,6 +37,7 @@ export function Hydrate({ children }: { children: ReactNode }) {
   useEffect(() => mirrorHostThemes(db), [db]);
   // And to each connection's slash-command catalogue.
   useEffect(() => mirrorSlashCatalogues(db), [db]);
+  useEffect(() => mirrorChatActivity(db), [db]);
 
   useEffect(() => {
     void (async () => {
@@ -84,6 +86,7 @@ export function Hydrate({ children }: { children: ReactNode }) {
           // The hosts the person agreed to read Claude usage from, so the
           // footer offers no setup where it is already done.
           loadUsageConsent(db).catch(() => undefined),
+          loadChatActivities(db).catch(() => undefined),
         ]);
       hydrateSettings({
         themePreference: isThemePreference(theme) ? theme : SETTINGS_DEFAULTS.themePreference,

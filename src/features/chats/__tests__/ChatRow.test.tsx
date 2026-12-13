@@ -2,6 +2,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 
 import { agentRows, agentTestKey, type AgentRow } from '../agentRows';
 import { ChatRow } from '../ChatRow';
+import { formatListTime } from '../ChatRow';
 import { useDeviceIcons } from '@/state/deviceIcons';
 import { listChats } from '../listedChat';
 import type { ChatSummary } from '../useWorkspaces';
@@ -45,6 +46,19 @@ const summary = (agent: string | null): ChatSummary => ({
   shellPanes: [], tabs: [], layouts: [], activeTabId: null, tabCount: 0, paneCount: 0, restoreError: null,
   sessionTitle: null,
   agentName: null,
+});
+
+it.each([false, true])('uses saved conversation text only when the live fields are absent (live: %s)', async (live) => {
+  const screen = await render(<ChatRow summary={{
+    ...summary('codex'),
+    sessionTitle: live ? 'Current topic' : null,
+    storedTitle: 'Saved topic',
+    preview: live ? { text: 'Current message', timestamp: null, fromUser: true } : null,
+    storedLastMessage: 'Saved message',
+  }} unread={false} onPress={jest.fn()} />);
+  expect(screen.getByText(live ? 'Current topic' : 'Saved topic')).toBeOnTheScreen();
+  expect(screen.getByText(live ? 'You: Current message' : 'Saved message')).toBeOnTheScreen();
+  expect(screen.queryByText(live ? 'Saved message' : 'You: Current message')).toBeNull();
 });
 
 // A swipe is invisible to VoiceOver and Voice Control; the same actions have
@@ -134,6 +148,35 @@ it('keeps the workspace label as the title while the session has none', async ()
   const screen = await render(<ChatRow summary={summary('claude')} unread={false} onPress={jest.fn()} />);
   expect(screen.getByText('Parser')).toBeOnTheScreen();
   expect(screen.getByTestId('chat-row-w1').props.accessibilityLabel).toMatch(/^Parser, Claude · code\/parser/);
+});
+
+it('shows the latest message time even while the agent is working', async () => {
+  const at = Date.now();
+  const screen = await render(
+    <ChatRow
+      summary={{
+        ...summary('claude'),
+        status: 'working',
+        preview: { text: 'Still working', timestamp: at, fromUser: false },
+      }}
+      unread={false}
+      onPress={jest.fn()}
+    />
+  );
+  expect(screen.getByText(formatListTime(at))).toBeOnTheScreen();
+  expect(screen.queryByText('now')).toBeNull();
+});
+
+it('uses the phone activity time until a transcript timestamp arrives', async () => {
+  const at = Date.now();
+  const screen = await render(
+    <ChatRow
+      summary={{ ...summary('claude'), preview: null, activityAt: at }}
+      unread={false}
+      onPress={jest.fn()}
+    />
+  );
+  expect(screen.getByText(formatListTime(at))).toBeOnTheScreen();
 });
 
 // A chat on another host: its name leads the line under the title, and its

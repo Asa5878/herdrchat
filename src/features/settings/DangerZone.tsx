@@ -8,6 +8,7 @@ import { useConnections } from '@/state/connections';
 import { useSettings } from '@/state/settings';
 import { clearAttachmentCopies } from '@/state/attachmentFiles';
 import { clearCachedMessages } from '@/state/db';
+import { useChatActivity } from '@/state/chatActivity';
 import { resetAppData } from './reset';
 
 /**
@@ -35,6 +36,7 @@ export function DangerZone({ onCacheCleared }: { onCacheCleared: () => void }) {
       confirmLabel: 'Clear cache',
       onConfirm: () => {
         clearAttachmentCopies();
+        useChatActivity.getState().forgetMessages();
         void clearCachedMessages(db).then(onCacheCleared);
       },
     });

@@ -10,6 +10,7 @@ import { useSlashCatalogues } from './slashCommands';
 import { useYouShouldKnow } from './youShouldKnow';
 import { usePlanUsage } from './usage';
 import { HOST_THEME_KEY_PREFIX, clearConnectionSettings, deleteSetting, hostThemeKey, loadHostThemeRows, setSetting } from './db';
+import { useChatActivity } from './chatActivity';
 
 /**
  * Each host's theme.json, as the app last saw it, resolved against the app's
@@ -134,6 +135,7 @@ export async function clearHostSettings(db: SQLite.SQLiteDatabase, connectionId:
   // And its Claude usage, with the agreement to read it: a host re-added
   // under the same id asks again before anything is installed there.
   usePlanUsage.getState().clear(connectionId);
+  useChatActivity.getState().clearConnection(connectionId);
 }
 
 // MARK: - Checking the host

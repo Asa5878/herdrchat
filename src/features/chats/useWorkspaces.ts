@@ -13,6 +13,8 @@ import { themeCheckDue } from '@/lib/theme/hostThemeClient';
 import { yskReadDue } from '@/lib/youShouldKnow/client';
 import { noteChats } from '@/lib/youShouldKnow/notes';
 import { checkYouShouldKnow, setNoteChats } from '@/state/youShouldKnow';
+import { useChatActivity } from '@/state/chatActivity';
+import type { StoredChatActivity } from '@/state/db';
 
 import type { HerdrClient } from '@/lib/herdr/client';
 import { errorText, HerdrError, type HerdrErrorCode } from '@/lib/herdr/protocol';
@@ -63,12 +65,18 @@ export interface PaneSummary {
    */
   sessionSig: string | null;
   preview: ChatPreview | null;
+  storedTitle?: string | null;
+  storedLastMessage?: string | null;
   /** The agent's own status, `blocked` while a menu waits for its keys. */
   status: AgentStatus;
   /** The session's own title, which titles this agent's row and thread (`chatTitle`). */
   sessionTitle: string | null;
   /** The agent's herdr name, the title while the session has none. */
   agentName: string | null;
+  /** When this conversation stopped working, for Doing's two-hour grace period. */
+  completedAt?: number | null;
+  /** The newest activity this phone observed, from a poll or the saved table. */
+  activityAt?: number | null;
 }
 
 /** One row in the chat list: a workspace, plus the agents running in it. */
@@ -116,6 +124,8 @@ export interface ChatSummary {
   paneCount: number;
   /** The newest of the panes' last messages: what the workspace row shows. */
   preview: ChatPreview | null;
+  storedTitle?: string | null;
+  storedLastMessage?: string | null;
   /**
    * Which conversation currently occupies this workspace slot. Null until an
    * agent reports a session id. The unread dot needs it: a read marker left by
@@ -127,6 +137,10 @@ export interface ChatSummary {
    * Without it a failed restore looked like an empty chat (#119).
    */
   restoreError: string | null;
+  /** The newest completed turn among this workspace's conversations. */
+  completedAt?: number | null;
+  /** The newest conversation activity among its panes. */
+  activityAt?: number | null;
 }
 
 export interface WorkspacesState {
@@ -282,6 +296,7 @@ export function useWorkspaces(
   }, [client]);
 
   const previews = useRef(new Map<string, CachedPreview>());
+  const activityHydrated = useChatActivity((state) => state.hydrated);
   const tick = useRef(0);
   const seqs = useRef(new Map<string, number>());
   /** The program in front in each terminal row's pane, asked for now and then (`refreshProcessNames`). */
@@ -353,7 +368,12 @@ export function useWorkspaces(
       }
       await refreshPreviews(store, snapshot.agents, previews.current, tick, force, seqs.current);
       if (!alive.current) return false;
-
+      const observed = useChatActivity.getState().observe(
+        connectionId ?? '',
+        snapshot.agents,
+        previews.current,
+        Date.now()
+      );
       const built = buildSummaries(
         workspaces,
         snapshot.agents,
@@ -361,7 +381,8 @@ export function useWorkspaces(
         snapshot.restoreErrors,
         snapshot.panes,
         processNameMap(processNames.current),
-        { tabs: snapshot.tabs, layouts: snapshot.layouts }
+        { tabs: snapshot.tabs, layouts: snapshot.layouts },
+        observed
       );
       // A poll that saw nothing new keeps the rows it had, so neither the
       // list nor its rows render again; one that changed a row changes that row.
@@ -420,7 +441,7 @@ export function useWorkspaces(
     } finally {
       if (alive.current) setLoading(false);
     }
-  }, [client, connectionId, primary]);
+  }, [client, connectionId, primary, activityHydrated]);
 
   useEffect(() => {
     alive.current = true;
@@ -539,7 +560,8 @@ export function buildSummaries(
   allPanes: readonly Pane[] = [],
   processNames: ReadonlyMap<string, string> = new Map(),
   /** The snapshot's tabs and layouts, for each card's layout view; null where herdr sent none. */
-  geometry: { tabs: readonly Tab[] | null; layouts: readonly TabLayout[] | null } = { tabs: null, layouts: null }
+  geometry: { tabs: readonly Tab[] | null; layouts: readonly TabLayout[] | null } = { tabs: null, layouts: null },
+  activityByPane: ReadonlyMap<string, StoredChatActivity> = new Map()
 ): ChatSummary[] {
   const byWorkspace = groupByWorkspace(agents);
 
@@ -548,7 +570,8 @@ export function buildSummaries(
     .map((workspace) => {
       const group = byWorkspace.get(workspace.workspaceId) ?? [];
       const sessionSig = sessionSignature(group);
-      const panes = group.filter(isConversationalAgent).map((agent) => paneSummary(agent, previews));
+      const panes = group.filter(isConversationalAgent)
+        .map((agent) => paneSummary(agent, previews, activityByPane.get(agent.paneId)));
       // herdr calls an agent idle while a menu waits for its keys (Claude's
       // folder-trust question on a first start), so the row would never
       // say the chat needs you.
@@ -572,14 +595,22 @@ export function buildSummaries(
         tabCount: workspace.tabCount,
         paneCount: workspace.paneCount,
         preview: sessionSig === null ? null : newestPreview(electionOrder(panes)),
+        storedTitle: panes.length === 1 ? panes[0]?.storedTitle ?? null : null,
+        storedLastMessage: panes.length === 1 ? panes[0]?.storedLastMessage ?? null : null,
         sessionSig,
         restoreError:
           restoreErrors.find((error) => error.workspaceId === workspace.workspaceId)?.message ?? null,
+        completedAt: newestCompletion(panes),
+        activityAt: newestActivity(panes),
       };
     });
 }
 
-function paneSummary(agent: AgentInfo, previews: Map<string, CachedPreview>): PaneSummary {
+function paneSummary(
+  agent: AgentInfo,
+  previews: Map<string, CachedPreview>,
+  activity: StoredChatActivity | undefined
+): PaneSummary {
   const sessionSig = sessionSignature([agent]);
   const cached = previews.get(agent.paneId);
   return {
@@ -590,7 +621,25 @@ function paneSummary(agent: AgentInfo, previews: Map<string, CachedPreview>): Pa
     status: agent.agentStatus !== 'working' && agent.inputPending ? 'blocked' : agent.agentStatus,
     sessionTitle: agent.title,
     agentName: agent.name,
+    completedAt: activity?.completedAt ?? null,
+    activityAt: activity?.activityAt ?? null,
+    storedTitle: activity?.title ?? null,
+    storedLastMessage: activity?.lastMessage ?? null,
   };
+}
+
+function newestCompletion(panes: readonly PaneSummary[]): number | null {
+  return panes.reduce<number | null>(
+    (newest, pane) => pane.completedAt == null ? newest : Math.max(newest ?? pane.completedAt, pane.completedAt),
+    null
+  );
+}
+
+function newestActivity(panes: readonly PaneSummary[]): number | null {
+  return panes.reduce<number | null>(
+    (newest, pane) => pane.activityAt == null ? newest : Math.max(newest ?? pane.activityAt, pane.activityAt),
+    null
+  );
 }
 
 /**

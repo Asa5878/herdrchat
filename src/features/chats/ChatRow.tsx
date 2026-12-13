@@ -55,7 +55,8 @@ export const ChatRow = memo(function ChatRow({
   const title = rowTitle(summary);
   const context = rowContext(summary);
   const status = statusLabel(summary.status);
-  const preview = summary.preview === null ? status
+  const message = summary.preview?.text.trim() || summary.storedLastMessage;
+  const preview = !summary.preview?.text.trim() ? message ?? status
     : `${summary.preview.fromUser ? 'You: ' : ''}${summary.preview.text}`;
   // herdr's own sentence, which already says what to do about it.
   const deviceIcon = useDeviceIcon(summary.connectionId);
@@ -71,7 +72,7 @@ export const ChatRow = memo(function ChatRow({
       onAccessibilityAction={(event) => {
         actions.find((action) => action.name === event.nativeEvent.actionName)?.run();
       }}
-      accessibilityLabel={[title, pinned ? 'Pinned' : '', muted ? 'Muted' : '', context, status, unread ? 'Unread' : '', restoreFailed ?? summary.preview?.text].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, pinned ? 'Pinned' : '', muted ? 'Muted' : '', context, status, unread ? 'Unread' : '', restoreFailed ?? message].filter(Boolean).join(', ')}
       // `chat-row-w2` on the selected host, `chat-row-<hostId>-w1` on another
       // (`rowTestKey`): workspace ids repeat across hosts, and a
       // connection id's slash has no place in a testID.
@@ -116,9 +117,9 @@ export const ChatRow = memo(function ChatRow({
 
       <View style={{ alignItems: 'center', gap: spacing.sm }}>
         <StatusMark status={summary.status} unread={unread} />
-        {working ? <Text variant="caption2" color="tint">now</Text> : summary.preview?.timestamp != null && (
-          <Text variant="caption2" color="secondary">{formatListTime(summary.preview.timestamp)}</Text>
-        )}
+        {summary.preview?.timestamp != null || summary.activityAt != null ? (
+          <Text variant="caption2" color="secondary">{formatListTime(summary.preview?.timestamp ?? summary.activityAt!)}</Text>
+        ) : working ? <Text variant="caption2" color="tint">now</Text> : null}
       </View>
     </Pressable>
   );

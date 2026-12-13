@@ -21,7 +21,8 @@ export function chatListRows(
   summaries: readonly ListedChat[],
   query: string,
   pinnedAt: ReadonlyMap<string, number>,
-  terminalAvailable: boolean
+  terminalAvailable: boolean,
+  now = Date.now()
 ): ListItemWithTerminals<ListedChat>[] {
   const conversations = agentRows(summaries);
   if (mode === 'agents') {
@@ -29,7 +30,7 @@ export function chatListRows(
   }
 
   const rows = withTerminalRows(groupChats(summaries, query, pinnedAt, rowKey), terminalAvailable);
-  const activity = groupChatActivity(conversations, query);
+  const activity = groupChatActivity(conversations, query, now);
   const firstWorkspaceGroup = rows.findIndex((row) => row.kind === 'group' && (row.id === 'working' || row.id === 'idle'));
   rows.splice(firstWorkspaceGroup === -1 ? rows.length : firstWorkspaceGroup, 0, ...activity);
   return rows;
