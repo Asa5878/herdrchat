@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -381,6 +381,31 @@ describe('older history', () => {
 });
 
 describe('batched last-message lookup', () => {
+  const itWithZsh = existsSync('/bin/zsh') ? it : it.skip;
+  itWithZsh('reads the other sessions when an exact transcript is missing on zsh', async () => {
+    const projectRoot = mkdtempSync(join(tmpdir(), 'herdrchat-preview-'));
+    const project = join(projectRoot, 'projects', '-different-folder');
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, 'present.jsonl'), `${JSON.stringify({
+      type: 'assistant', uuid: 'reply', message: { role: 'assistant', content: [{ type: 'text', text: 'The fix is ready' }] },
+    })}\n`);
+    const subject = new TranscriptStore({
+      async exec(command) {
+        const result = spawnSync('/bin/zsh', ['-c', command], {
+          encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: projectRoot },
+        });
+        return { ok: true, exitCode: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
+      },
+      async *streamLines() { yield* []; },
+    });
+    const previews = await subject.latestMessages([
+      { workspaceId: 'gone', cwd: '/project', sessionId: 'missing' },
+      { workspaceId: 'current', cwd: '/project', sessionId: 'present' },
+    ]);
+    expect([...previews.keys()]).toEqual(['current']);
+    expect(previewText(previews.get('current')!)).toBe('The fix is ready');
+  });
+
   // A workspace whose session isn't known yet must NOT fall back to the newest
   // .jsonl in the project dir: that previews a previous chat's last message
   // under a reused workspace, which is a reported bug, not a theory.

@@ -611,7 +611,7 @@ export class DemoHost implements HerdrTransport {
     if (!body.endsWith('true') || !body.includes('[ -n "$f" ] && tail -c ')) return null;
     const claudeDir = `${DEMO_HOME}/.claude`;
     const step =
-      /f=(?:"([^"]*)"|'([^']*)'); (?:\[ -f "\$f" \] \|\| for g in "[^"]*"\/projects\/\*\/([A-Za-z0-9-]+)\.jsonl; do [^;]*; done; )?printf '\\n(\S+) %s\\n' '([A-Za-z0-9:_-]+)'; (head -n 2 "\$f" 2>\/dev\/null; printf '\\n'; )?\[ -n "\$f" \] && tail -c \d+ "\$f" 2>\/dev\/null \| sed -E '[^']*' \| tail -c (\d+); /g;
+      /f=(?:"([^"]*)"|'([^']*)'); (?:\[ -f "\$f" \] \|\| f=\$\(find "[^"]*" -maxdepth 2 -name '([A-Za-z0-9-]+)\.jsonl' -type f -print -quit 2>\/dev\/null\); )?printf '\\n(\S+) %s\\n' '([A-Za-z0-9:_-]+)'; (head -n 2 "\$f" 2>\/dev\/null; printf '\\n'; )?\[ -n "\$f" \] && tail -c \d+ "\$f" 2>\/dev\/null \| sed -E '[^']*' \| tail -c (\d+); /g;
     let stdout = '';
     for (const match of body.matchAll(step)) {
       const [, doubleQuoted, singleQuoted, anyFolderId, marker, key, header, bytes] = match;

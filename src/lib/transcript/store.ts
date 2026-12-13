@@ -778,7 +778,7 @@ export class TranscriptStore {
         script += `f="${CLAUDE_DIR_SHELL}/projects/${dir}/${id}.jsonl"; `;
         // Not under the cwd's folder (a worktree session, #89): the exact id
         // in any project folder. Never a different file.
-        script += `[ -f "$f" ] || for g in "${CLAUDE_DIR_SHELL}"/projects/*/${id}.jsonl; do [ -f "$g" ] && f=$g && break; done; `;
+        script += `[ -f "$f" ] || f=$(find "${CLAUDE_DIR_SHELL}/projects" -maxdepth 2 -name '${id}.jsonl' -type f -print -quit 2>/dev/null); `;
       }
       script += `printf '\\n${marker} %s\\n' '${key}'; `;
       // Validate headers in the preview batch, not one SSH call per Pi/OMP row.
@@ -809,7 +809,7 @@ export class TranscriptStore {
       const last = findLast(
         messages,
         // A command's note ("Cancelled") is neither news nor the conversation.
-        (message) => !message.isSidechain && !isToolOnly(message) && message.role !== 'system'
+        (message) => !message.isSidechain && !isToolOnly(message) && message.role !== 'system' && previewText(message) !== null
       );
       if (last !== undefined) result.set(key, last);
     }
