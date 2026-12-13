@@ -9,7 +9,7 @@ import { ShellHint } from '@/features/thread/ShellHint';
 import type { CatalogueCommand, PaletteSection } from '@/lib/slashCommands';
 import type { BlockedPending, BlockedPrompt } from '@/lib/transcript/blockedPrompt';
 import type { PaneOverlay } from '@/lib/transcript/paneOverlay';
-import { screenPadding, spacing } from '@/theme/tokens';
+import { spacing, threadGutter } from '@/theme/tokens';
 
 /**
  * The controls under the conversation: a command's panel, the `/` palette or
@@ -54,8 +54,8 @@ export function ThreadControls({
           right: 0,
           bottom: 0,
           gap: spacing.sm,
-          paddingLeft: screenPadding + insets.left,
-          paddingRight: screenPadding + insets.right,
+          paddingLeft: threadGutter + insets.left,
+          paddingRight: threadGutter + insets.right,
           paddingTop: spacing.sm,
           paddingBottom: restingInset,
         },

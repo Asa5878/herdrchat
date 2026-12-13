@@ -40,7 +40,7 @@ import { sessionDir } from '@/lib/subagents/paths';
 import { threadItems, type PlacedItem } from '@/lib/threadItems';
 import { settingsFromNotes } from '@/lib/transcript/sessionMeta';
 import { useSettings } from '@/state/settings';
-import { size, spacing, threadLayout } from '@/theme/tokens';
+import { spacing, threadLayout } from '@/theme/tokens';
 
 /**
  * One conversation: a workspace's, or with `paneId` the one agent in that pane
@@ -228,6 +228,7 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
         thread, the drag and the assistant bar included.
       */}
       <KeyboardAvoidingView
+        testID="thread-column"
         // Padding on Android too: with edge-to-edge (Android 15 enforces it) the
         // window no longer resizes for the keyboard, which covered the composer.
         // The keyboard controller keeps it that way (it takes the insets itself
@@ -238,7 +239,7 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
         // Measure where the avoider really is in the window, not relative to
         // its parent: on iPad the thread is one pane of a split view.
         automaticOffset
-        style={{ flex: 1, width: '100%', maxWidth: size.contentMaxWidth, alignSelf: 'center' }}>
+        style={{ flex: 1, width: '100%' }}>
         {/*
           The controls anchor to this wrapper, NOT to the avoider itself.
 

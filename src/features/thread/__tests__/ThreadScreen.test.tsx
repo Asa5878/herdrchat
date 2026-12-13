@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import { View as MockView, type ViewProps } from 'react-native';
 
 import type { AgentsPane } from '@/lib/transcript/agentsPane';
-import { screenPadding } from '@/theme/tokens';
+import { threadGutter } from '@/theme/tokens';
 import ThreadScreen from '../ThreadScreen';
 
 const mockReload = jest.fn(() => Promise.resolve());
@@ -83,6 +83,16 @@ jest.mock('@/features/thread/useThread', () => ({
     reload: mockReload, clearError: mockClearError, send: mockSend,
   }),
 }));
+
+it('gives the header and the chat column the same full width, so both side gutters match', async () => {
+  const screen = await render(<ThreadScreen workspaceId="w1" />);
+  const column = { width: '100%' } as const;
+  expect(screen.getByTestId('thread-header-column')).toHaveStyle(column);
+  expect(screen.getByTestId('thread-column')).toHaveStyle(column);
+  // A capped, centred column left a wide gutter on each side of a tablet's
+  // detail pane. The panes' own padding is the only gutter now.
+  expect(screen.getByTestId('thread-column').props.style).not.toHaveProperty('maxWidth');
+});
 
 it('extends header material to the window edge, insets only controls, and reserves measured clearance', async () => {
   const onBack = jest.fn();
@@ -213,8 +223,8 @@ it('keeps the messages and the composer out of a side strip, as the header does'
   mockInsets = { top: 24, bottom: 21, left: 0, right: 100 };
   const screen = await render(<ThreadScreen workspaceId="w1" title="Chat" />);
   const style = (mockList.mock.lastCall?.[0] as unknown as { contentContainerStyle: Record<string, number> }).contentContainerStyle;
-  expect(style).toEqual(expect.objectContaining({ paddingLeft: screenPadding, paddingRight: screenPadding + 100 }));
-  expect(screen.getByTestId('thread-controls')).toHaveStyle({ paddingLeft: screenPadding, paddingRight: screenPadding + 100 });
+  expect(style).toEqual(expect.objectContaining({ paddingLeft: threadGutter, paddingRight: threadGutter + 100 }));
+  expect(screen.getByTestId('thread-controls')).toHaveStyle({ paddingLeft: threadGutter, paddingRight: threadGutter + 100 });
   // The jump-to-latest arrow sat in the strip, half under the Chats button.
   expect(screen.getByTestId('jump-to-bottom-strip')).toHaveStyle({ left: 0, right: 100 });
   mockInsets = { top: 59, bottom: 34, left: 0, right: 0 };

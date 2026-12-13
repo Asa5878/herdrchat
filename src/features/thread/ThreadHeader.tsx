@@ -13,7 +13,7 @@ import { chatTitle, sameName } from '@/lib/chatTitle';
 import { agentName, type AgentStatus } from '@/lib/herdr/models';
 import { modelDisplayName, type settingsFromNotes } from '@/lib/transcript/sessionMeta';
 import { useTheme } from '@/theme/ThemeProvider';
-import { glass, minTouchTarget, radius, screenPadding, size, spacing } from '@/theme/tokens';
+import { glass, minTouchTarget, radius, size, spacing, threadGutter } from '@/theme/tokens';
 
 /**
  * The thread's header: back, the chat's title over its line of detail and
@@ -61,12 +61,12 @@ export function ThreadHeader({
       <View testID="thread-header" style={{ paddingBottom: glass.edgeTail }}>
         <EdgeFade />
         <SafeAreaView testID="thread-header-safe-area" edges={['top', 'left', 'right']}>
-          <View style={{ width: '100%', maxWidth: size.contentMaxWidth, alignSelf: 'center' }}>
+          <View testID="thread-header-column" style={{ width: '100%' }}>
             <View style={{
               flexDirection: 'row',
               alignItems: 'center',
               gap: spacing.md,
-              paddingHorizontal: screenPadding,
+              paddingHorizontal: threadGutter,
               paddingVertical: spacing.sm,
             }}>
               {onBack !== undefined && (

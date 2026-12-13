@@ -529,6 +529,13 @@ export const minTouchTarget = 44;
 export const screenPadding = spacing.lg;
 
 /**
+ * The chat column's own gutter, shared by its header, messages and composer.
+ * A step wider than `screenPadding`: the column fills a tablet's detail pane,
+ * so without it the text sits as close to the split as a list row to its edge.
+ */
+export const threadGutter = screenPadding + spacing.sm;
+
+/**
  * Motion. Springs, not timing curves — a linear ease reads as a web page.
  * Durations are only for opacity crossfades, where a spring has nothing to
  * overshoot.

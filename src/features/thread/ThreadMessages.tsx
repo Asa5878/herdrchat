@@ -11,7 +11,7 @@ import { OlderHistory } from '@/features/thread/OlderHistory';
 import { ThreadRow } from '@/features/thread/ThreadRow';
 import type { useThreadScroll } from '@/features/thread/useThreadScroll';
 import type { PlacedItem } from '@/lib/threadItems';
-import { minTouchTarget, screenPadding, spacing } from '@/theme/tokens';
+import { minTouchTarget, spacing, threadGutter } from '@/theme/tokens';
 
 /**
  * The conversation itself: the rows, older history above them, a failed
@@ -58,8 +58,8 @@ export function ThreadMessages({
         // Edge-to-edge, so the sides are this list's to clear: an iPhone
         // Duo puts the status bar and the tab bar in a strip on one side.
         contentContainerStyle={{
-          paddingLeft: screenPadding + insets.left,
-          paddingRight: screenPadding + insets.right,
+          paddingLeft: threadGutter + insets.left,
+          paddingRight: threadGutter + insets.right,
           paddingTop: spacing.sm,
         }}
         scrollIndicatorInsets={{ top: headerHeight }}
