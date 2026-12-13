@@ -111,9 +111,11 @@ herdr open on the desktop as well, check each of these and what it should do:
   the font size and the pane follows; Paste on the bar pastes. A login shell
   from the Computers tab opens without a MOTD in front of it.
 - **Locked or backgrounded while attached.** Attach a shell pane's terminal,
-  then lock the phone (or go to the home screen). On the desktop the pane gets
-  its own size back within a second or two. Unlock: the terminal says "Hung
-  up" and does not reconnect by itself; Reconnect attaches again.
+  then lock the phone (or go to the home screen) for a few seconds. The shell
+  stays attached, so on the desktop the pane keeps the phone's size while the
+  phone is away. Unlock: the terminal still says "Connected", its scrollback
+  and running program are there, and nothing needs Reconnect. Leaving the
+  screen releases the pane and the desktop gets its own size back.
 - **The keyboard resizes the desktop pane once.** With the terminal open,
   show and hide the keyboard: the desktop pane redraws once per show or hide,
   not through the animation.

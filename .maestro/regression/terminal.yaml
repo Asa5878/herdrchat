@@ -55,6 +55,20 @@ appId: dev.herdr.HerdrChat
     id: terminal-status
     text: '.*Connected.*'
 - takeScreenshot: terminal-${APPEARANCE}
+# Away and back keeps the same shell: leaving the app for the home screen does
+# not hang the session up, and nothing asks for a Reconnect on return.
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: terminal-status
+      text: '.*Connected.*'
+    timeout: 10000
+- assertVisible:
+    id: terminal-view
+- assertNotVisible:
+    id: terminal-reconnect
 # The bar's keys go to the shell; the echo shell takes them without a crash.
 # After the screenshot, not before the typing: the echo shell sends Esc back
 # to the terminal, which reads it and the next character as one escape

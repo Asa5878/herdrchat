@@ -293,7 +293,7 @@ it('sends the host one resize once a keyboard animation settles, not one a frame
   await screen.unmount();
 });
 
-it('hangs up when the app goes to the background, and waits for Reconnect on coming back', async () => {
+it('keeps the shell while the app is in the background, so coming back continues it', async () => {
   const listeners: ((state: AppStateStatus) => void)[] = [];
   const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     listeners.push(listener as (state: AppStateStatus) => void);
@@ -305,23 +305,23 @@ it('hangs up when the app goes to the background, and waits for Reconnect on com
     await settle();
     const shellId = (await mockOpenShell.mock.results[0]?.value).shellId as string;
     await act(async () => listeners.forEach((listener) => listener('inactive')));
-    // A pulled-down notification centre is not leaving.
     expect(mockCloseShell).not.toHaveBeenCalled();
+    // Locked or left: the shell stays attached, the same session is there on return.
     await act(async () => listeners.forEach((listener) => listener('background')));
-    expect(mockCloseShell).toHaveBeenCalledWith(shellId);
-    expect(screen.getByTestId('terminal-status')).toHaveTextContent('Hung up');
-    expect(screen.getByTestId('error-banner')).toHaveTextContent(/^Hung up while the app was in the background/);
-    // Its own hang-up reported back by the native side changes nothing.
-    await act(async () => mockClosed?.({ shellId, reason: 'connection_lost' }));
-    expect(screen.getByTestId('terminal-status')).toHaveTextContent('Hung up');
+    expect(mockCloseShell).not.toHaveBeenCalled();
+    expect(screen.getByTestId('terminal-status')).toHaveTextContent('Connected');
     await act(async () => listeners.forEach((listener) => listener('active')));
     await settle();
     expect(mockOpenShell).toHaveBeenCalledTimes(1);
-    await fireEvent.press(screen.getByTestId('terminal-reconnect'));
-    await settle();
-    expect(mockOpenShell).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId('terminal-status')).toHaveTextContent('Connected');
+    expect(screen.queryByTestId('terminal-reconnect')).toBeNull();
+    // A connection that genuinely dropped while away is still said, and Reconnect is offered.
+    await act(async () => mockClosed?.({ shellId, reason: 'connection_lost' }));
+    expect(screen.getByTestId('terminal-status')).toHaveTextContent('Connection lost');
+    expect(screen.getByTestId('terminal-reconnect')).toBeTruthy();
     await screen.unmount();
+    // The shell it reported lost is already gone; nothing else was hung up.
+    expect(mockCloseShell).not.toHaveBeenCalled();
   } finally {
     spy.mockRestore();
   }

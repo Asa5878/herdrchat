@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
 
 import {
   base64FromBytes,
@@ -24,10 +23,9 @@ import { noLaunchMessage, terminalLaunch, type TerminalPaneRef } from './target'
  *   since the remote pane is drawn at that size. Later sizes reach the host
  *   once they hold still (`TERMINAL_RESIZE_DEBOUNCE_MS`): the keyboard's
  *   animation is many sizes, and each resize redraws the desktop's pane too.
- * - The app going to the background hangs it up, and coming back does not
- *   reconnect: a locked phone must not hold the attach, nor keep the desktop
- *   pane at the phone's size, and the pane is not resized under the person
- *   while they are not looking. Reconnect is theirs to tap.
+ * - It stays open while the app is in the background, so coming back continues
+ *   the same session: the shell keeps its directory and what it runs. The
+ *   screen leaving still hangs it up.
  * - It ends on its own (the attach exits, the connection drops on a route
  *   change), and then stays ended: `reconnect` opens a new shell, which the
  *   same view shows under the scrollback of the last one.
@@ -135,12 +133,6 @@ export function useTerminalShell({ connection, pane, onOpened }: {
         setPhase(closedPhase(early));
         return;
       }
-      if (AppState.currentState === 'background') {
-        // Opened while the app went away: hung up, as going away does.
-        void closeShell(result.shellId);
-        setPhase(BACKGROUND_PHASE);
-        return;
-      }
       live.current = result.shellId;
       setPhase({ kind: 'open' });
       onOpened?.();
@@ -189,19 +181,6 @@ export function useTerminalShell({ connection, pane, onOpened }: {
   }, []);
 
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'background') return;
-      cancelResize();
-      const id = live.current;
-      if (id === null) return;
-      live.current = null;
-      void closeShell(id);
-      if (mounted.current) setPhase(BACKGROUND_PHASE);
-    });
-    return () => subscription.remove();
-  }, [cancelResize]);
-
-  useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -219,9 +198,6 @@ export function useTerminalShell({ connection, pane, onOpened }: {
     : phase;
   return { phase: shown, shellId, onSizeChange, reconnect, takeOver, send };
 }
-
-/** What the screen shows after the app hung up on going to the background. */
-const BACKGROUND_PHASE: TerminalPhase = { kind: 'closed', reason: 'background', exitCode: null, message: null };
 
 function closedPhase(event: ShellClosedEvent): TerminalPhase {
   return { kind: 'closed', reason: event.reason, exitCode: event.exitCode ?? null, message: event.message ?? null };
