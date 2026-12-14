@@ -1,0 +1,840 @@
+/* Same palette, column widths, glass tab height and thread gutter as src/theme/tokens.ts. */
+:root {
+  font: 17px/1.33 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light dark;
+}
+main {
+  --bg: #f6f7fc;
+  --ink: #15161c;
+  --muted: #555766;
+  --card: #ebedf7;
+  --active: #dfe2f1;
+  --line: #cdd1e2;
+  --tint: #5459d4;
+  --bubble: #6167e4;
+  --warning: #9a5807;
+  --alert: #c22b2a;
+  --fill: rgba(84, 89, 212, 0.10);
+  --frost: #ffffffb8;
+  --mono: Menlo, Consolas, monospace;
+  --gutter: 24px;
+  --bar: 52px;
+  --round: 14px;
+  --side-set: 320px;
+  /* The reader's width, capped so the chat keeps its room. */
+  --side: min(var(--side-set), calc(100vw - 380px));
+  --gap: 8px;
+  --pad: 16px;
+  color-scheme: light;
+  background: var(--bg);
+  color: var(--ink);
+}
+main[data-theme="dark"] {
+  --bg: #000;
+  --ink: #fff;
+  --muted: #a2a2af;
+  --card: #161824;
+  --active: #2c2f50;
+  --line: #36363e;
+  --tint: #8288f0;
+  --bubble: #6067ec;
+  --warning: #ff9f0a;
+  --alert: #ff6961;
+  --fill: rgba(118, 118, 128, 0.24);
+  --frost: #1e1e22c9;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body,
+h1,
+h2,
+p,
+pre {
+  margin: 0;
+}
+body {
+  overflow: hidden;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  min-width: 0;
+  padding: 0;
+}
+button,
+summary,
+select {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+button:focus-visible,
+summary:focus-visible,
+select:focus-visible,
+dialog input:focus-visible,
+.composer:focus-within,
+.search:focus-within {
+  outline: 2px solid var(--tint);
+  outline-offset: -2px;
+}
+textarea:focus,
+.search input:focus {
+  outline: none;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+button:not(:disabled):hover,
+summary:hover {
+  color: var(--tint);
+}
+svg {
+  flex: none;
+  stroke-width: 1.7;
+}
+h1 {
+  font-size: 34px;
+  line-height: 44px;
+  letter-spacing: -1px;
+}
+h1 button {
+  letter-spacing: inherit;
+}
+h1 svg,
+.host svg,
+.icon,
+.link,
+.avatar,
+.working .status {
+  color: var(--tint);
+}
+/* A link in a message opens on click, so it says so: the hand, and an
+   underline on hover rather than always, since replies carry many. */
+a.link {
+  cursor: pointer;
+  text-decoration: none;
+}
+a.link:hover,
+a.link:focus-visible {
+  text-decoration: underline;
+}
+.fileLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fileLink:hover,
+.fileLink:focus-visible {
+  text-decoration: underline;
+}
+h2 {
+  font-size: 22px;
+}
+/* A message's markdown headings follow src/components/Markdown.tsx: they are
+   one step above the body, not document headings, so a `##` in an agent reply
+   stops reading as a page title. */
+.agent :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  margin: 0;
+}
+.agent h1 {
+  font-size: 20px;
+  line-height: 25px;
+}
+.agent h2 {
+  font-size: 17px;
+  line-height: 22px;
+}
+.agent :is(h3, h4, h5, h6) {
+  font-size: 15px;
+  line-height: 20px;
+}
+small,
+code,
+time {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+}
+code,
+pre {
+  font: 13px/1.45 var(--mono);
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border-radius: var(--round);
+  background: var(--card);
+  max-height: 45vh;
+  overflow: auto;
+}
+strong {
+  font-weight: 600;
+}
+[role="alert"],
+.failed {
+  color: var(--alert);
+  overflow-wrap: anywhere;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  height: 100vh;
+}
+aside,
+.pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+aside {
+  position: relative;
+  border-right: 1px solid var(--line);
+  padding: var(--pad) var(--pad) 0;
+}
+/* The sidebar's edge. Only the small handle in the middle takes the resize
+   cursor and shows itself; the rule between the columns stays a rule. */
+.grip {
+  position: absolute;
+  top: 50%;
+  right: -7px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 44px;
+  border-radius: 999px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.grip:hover,
+.grip:active,
+.grip:focus-visible {
+  opacity: 1;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--tint);
+}
+.grip:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 1px;
+}
+.grip svg {
+  width: 14px;
+  height: 14px;
+}
+/* The line under the handle lights up with it, so the edge reads as one. */
+aside:has(.grip:hover),
+aside:has(.grip:active) {
+  border-right-color: var(--tint);
+}
+.bar,
+.search,
+.composer,
+nav,
+.card,
+.hosts button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bar > h1,
+.bar > h2,
+.info {
+  flex: 1;
+  min-width: 0;
+}
+.icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  flex: none;
+}
+.sideHead .bar {
+  margin-right: -8px;
+  gap: 2px;
+}
+.sideHead .icon svg {
+  width: 21px;
+}
+.host {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+.search {
+  margin-top: 10px;
+  gap: var(--gap);
+  border-radius: 12px;
+  height: 44px;
+  background: var(--card);
+  padding: 0 12px;
+  color: var(--muted);
+}
+.search input {
+  flex: 1;
+  color: var(--ink);
+}
+.list,
+.scroller,
+.hosts {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  flex: 1;
+  min-height: 0;
+}
+.list,
+.hosts {
+  margin: 0 calc(-1 * var(--pad));
+  padding: 0 var(--pad) calc(var(--bar) + 32px);
+  scroll-padding-bottom: calc(var(--bar) + 32px);
+}
+.list p,
+.hosts button {
+  margin-top: var(--pad);
+}
+.group {
+  width: 100%;
+  text-transform: uppercase;
+  font: 12px var(--mono);
+  color: var(--muted);
+  margin: 14px 0 4px;
+  height: 32px;
+  gap: var(--gap);
+}
+.group span {
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.35;
+}
+.attention,
+.blocked small,
+.blocked .status {
+  color: var(--warning);
+}
+.card,
+.hosts button {
+  width: 100%;
+  justify-content: flex-start;
+  border-radius: var(--round);
+  background: var(--card);
+  padding: 12px;
+  text-align: left;
+  border: 1px solid transparent;
+  margin-bottom: var(--gap);
+}
+.card.blocked {
+  border-color: var(--warning);
+}
+.card:not(:disabled):hover,
+.hosts button:hover {
+  background: var(--active);
+  color: var(--ink);
+}
+.card[aria-pressed="true"],
+.hosts button[aria-pressed="true"] {
+  border-color: var(--tint);
+  background: var(--active);
+}
+.avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tint) 19%, transparent);
+  flex: none;
+}
+.info > * {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.list .info strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+}
+.info code {
+  font-size: 10px;
+  margin: 2px 0;
+}
+.status {
+  color: var(--muted);
+}
+.done .status {
+  fill: var(--tint);
+  color: var(--tint);
+}
+.card.nested {
+  width: calc(100% - var(--pad));
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+.card.nested {
+  padding: 9px;
+  font-size: 15px;
+}
+.card.nested .avatar {
+  height: 28px;
+  width: 28px;
+  border-radius: 8px;
+}
+.card.nested .avatar svg {
+  width: 18px;
+}
+.tab {
+  font-size: 12px;
+  padding: 0 0 6px 42px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+nav,
+.glass {
+  background: var(--frost);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+}
+nav {
+  position: absolute;
+  left: var(--pad);
+  right: var(--pad);
+  bottom: var(--gap);
+  height: var(--bar);
+  padding: 4px;
+  gap: 0;
+  box-shadow: 0 6px 24px #0002;
+}
+nav button {
+  height: 100%;
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 24px;
+}
+nav svg {
+  width: 19px;
+}
+nav button[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--tint);
+}
+.detail {
+  min-width: 0;
+  min-height: 0;
+}
+.empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  padding: var(--gutter);
+  gap: var(--gap);
+  height: 100%;
+}
+.empty svg {
+  color: var(--tint);
+  margin-bottom: var(--gap);
+}
+.empty p,
+.list > p,
+footer p,
+dialog p {
+  font-size: 15px;
+  color: var(--muted);
+}
+.threadHead,
+.messages,
+footer {
+  padding: var(--pad) var(--gutter);
+}
+.threadHead {
+  min-height: 76px;
+}
+.threadHead button,
+.terminal button {
+  color: var(--ink);
+}
+.threadHead svg {
+  width: 18px;
+}
+.back {
+  display: none;
+}
+.messages {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.messages > * {
+  flex: none;
+  min-width: 0;
+}
+.start {
+  text-align: center;
+  margin-top: auto;
+  font-size: 12px;
+}
+.user {
+  max-width: 85%;
+  white-space: pre-wrap;
+  color: white;
+  background: var(--bubble);
+  padding: 9px 13px;
+  margin: 12px 0;
+  border-radius: 20px 20px 6px 20px;
+  align-self: flex-end;
+}
+.user time,
+.user small {
+  text-align: right;
+  color: inherit;
+  font-size: 12px;
+}
+.agent > * + *,
+.messages details details,
+.messages details pre {
+  margin-top: var(--gap);
+}
+.agent code {
+  background: var(--card);
+  color: inherit;
+  padding: 1px 3px;
+  display: inline;
+}
+.agent ol,
+.agent ul {
+  margin-block: var(--gap);
+  padding-left: 22px;
+}
+.agent .tableScroll {
+  margin-block: var(--gap);
+  overflow-x: auto;
+  background: var(--fill);
+  border-radius: 8px;
+  padding: 8px;
+}
+/* The table tokens in src/theme/tokens.ts: footnote type, columns between 56
+   and 220 wide so cells wrap, a fill behind the whole table and rules between
+   columns and rows — not a document grid with a shaded header. */
+.agent table {
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 18px;
+}
+.agent th,
+.agent td {
+  border: 0;
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+  min-width: 56px;
+  max-width: 220px;
+}
+.agent th {
+  font-weight: 600;
+}
+.agent :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--line);
+}
+.agent tbody tr > * {
+  border-top: 1px solid var(--line);
+}
+.messages details,
+.shell {
+  color: var(--muted);
+  font-size: 14px;
+}
+.messages summary {
+  padding: 6px;
+}
+.delegation,
+.shell {
+  padding: var(--gap);
+  border-radius: var(--round);
+  background: var(--card);
+}
+.delegation summary,
+.shell strong {
+  color: var(--ink);
+}
+.note {
+  color: var(--muted);
+  text-align: center;
+  font-size: 14px;
+}
+footer {
+  position: relative;
+  padding-top: var(--gap);
+}
+footer p {
+  margin-bottom: var(--gap);
+}
+.attachment {
+  padding: var(--gap);
+  color: var(--tint);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.composer {
+  padding: 2px 3px;
+  gap: 0;
+  border-radius: 24px;
+}
+textarea {
+  resize: none;
+  flex: 1;
+  max-height: 176px;
+  field-sizing: content;
+  padding-block: 6px;
+}
+.jump {
+  position: absolute;
+  bottom: 100%;
+  right: var(--gutter);
+}
+.pane.terminal {
+  padding: var(--pad);
+  gap: var(--gap);
+  color: white;
+  --term-bg: #000;
+  background: var(--term-bg);
+  --ink: white;
+  --line: #36363e;
+  --muted: #a2a2af;
+  --frost: #1e1e22;
+}
+.xterm-host {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+dialog {
+  width: min(420px, 92vw);
+  padding: 20px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  color: inherit;
+  background: var(--bg);
+}
+dialog::backdrop {
+  background: #0006;
+}
+dialog label,
+dialog p {
+  display: block;
+  margin: var(--pad) 0;
+}
+dialog input,
+dialog select,
+.primary {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  padding: 10px;
+  background: var(--card);
+  margin-top: 6px;
+}
+.primary,
+.primary:not(:disabled):hover {
+  color: white;
+  background: var(--bubble);
+}
+@media (width < 768px) {
+  main {
+    --side: min(var(--side-set), 280px);
+    --gutter: 16px;
+  }
+  /* Too little room to drag; the narrow layout owns the width again. */
+  .grip {
+    display: none;
+  }
+  .threadHead {
+    gap: 6px;
+  }
+}
+@media (width < 640px) {
+  .workspace {
+    display: block;
+  }
+  aside {
+    border: none;
+  }
+  .detail {
+    height: 100%;
+  }
+  .workspace[data-open="true"] aside,
+  .workspace[data-open="false"] .detail {
+    display: none;
+  }
+  .back {
+    display: inline-flex;
+  }
+}
+
+.pane.terminal[data-light="true"] {
+  --term-bg: #fff;
+  --ink: #15161c;
+  --line: #cdd1e2;
+  --muted: #555766;
+  --frost: #ffffffb8;
+  color: var(--ink);
+}
+.avatar {
+  position: relative;
+}
+.avatar i {
+  position: absolute;
+  inset: -3px auto auto -3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--tint);
+  border: 2px solid var(--card);
+}
+.marks {
+  display: grid;
+  justify-items: end;
+  gap: var(--gap);
+  color: var(--muted);
+  font-size: 12px;
+}
+.marks span {
+  display: flex;
+  gap: 3px;
+}
+.card {
+  gap: var(--gap);
+}
+.card.nested {
+  margin-left: var(--pad);
+}
+.layout {
+  position: relative;
+  height: 190px;
+}
+.layout button {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border: 2px solid var(--bg);
+  border-radius: 12px;
+  background: var(--card);
+  padding: var(--gap);
+  overflow: hidden;
+}
+.layout button.focused {
+  box-shadow: inset 0 0 0 2px var(--tint);
+}
+.layout small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.actions button,
+.preferences button {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 44px;
+}
+.actions .danger,
+.preferences button {
+  color: var(--alert);
+}
+.primary.destructive {
+  background: var(--alert);
+  color: var(--bg);
+}
+dialog h2 {
+  overflow-wrap: anywhere;
+}
+.preferences h3 {
+  font-size: 15px;
+  margin: var(--pad) 0 var(--gap);
+  color: var(--muted);
+}
+.preferences label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  margin: 0;
+  padding: var(--gap) 0;
+  border-bottom: 1px solid var(--line);
+  min-height: 44px;
+}
+.preferences input,
+.preferences select {
+  width: auto;
+  max-width: 50%;
+  margin: 0;
+}
+.preferences input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--tint);
+}
+.preferences input[type="number"] {
+  width: 6em;
+}
+.preferences p {
+  margin: var(--gap) 0;
+}
+
+footer [role="listbox"] {
+  max-height: 28vh;
+  overflow: auto;
+  gap: var(--gap);
+}
+footer [role="option"] {
+  width: 100%;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.scroller {
+  overflow-anchor: none;
+}

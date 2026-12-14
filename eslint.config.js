@@ -7,6 +7,6 @@ module.exports = defineConfig([
     // Generated or not ours. `.remember/` is a local tool's scratch directory —
     // gitignored, so CI never sees it, and linting it made the local run
     // disagree with the one that gates a pull request.
-    ignores: ['dist/*', 'ios/*', 'android/*', '.expo/*', '.remember/*'],
+    ignores: ['desktop/dist/**', 'desktop/src-tauri/**', 'desktop/test-results/**', 'dist/*', 'ios/*', 'android/*', '.expo/*', '.remember/*'],
   },
 ]);

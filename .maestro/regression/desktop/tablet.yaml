@@ -1,0 +1,31 @@
+# Run with the desktop Vite server on port 1420. The web build only uses Demo.
+url: http://127.0.0.1:1420
+---
+- launchApp
+- assertVisible: Select a conversation
+- tapOn: Search chats
+- inputText: notes
+- tapOn: Release notes summary
+- assertVisible: Computers
+- tapOn: Message
+- inputText: Desktop draft
+- tapOn: Computers
+- assertVisible: Sample conversations
+- tapOn: Chats
+- assertVisible: Desktop draft
+- takeScreenshot: desktop-tablet
+- tapOn: Terminal
+- assertVisible: Back
+- assertNotVisible: "^(esc|tab|←|↑|↓|→|home|end)$"
+- takeScreenshot: desktop-terminal
+- tapOn: Back
+- assertVisible: Desktop draft
+
+- tapOn: Settings
+- assertVisible: Appearance
+- assertVisible: Return sends
+- tapOn: Return sends
+- assertVisible: ".*Ctrl-Return sends.*"
+- tapOn: Return sends
+- tapOn: Close
+- assertVisible: Desktop draft
