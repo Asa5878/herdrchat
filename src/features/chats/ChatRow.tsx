@@ -1,3 +1,4 @@
+import { formatListTime } from '@/lib/formatListTime';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -8,7 +9,7 @@ import { radius, size, spacing, typography, useScaledLine } from '@/theme/tokens
 import { StatusMark } from './StatusMark';
 import { useDeviceIcon } from '@/state/deviceIcons';
 import { rowTestKey, type HostRef } from './listedChat';
-import { rowContext, rowTitle, statusLabel } from './rowText';
+import { rowContext, rowTitle, rowPreview } from './rowText';
 import type { ChatSummary } from './useWorkspaces';
 
 /** Shared with the loading skeleton so content does not jump on arrival. */
@@ -54,10 +55,7 @@ export const ChatRow = memo(function ChatRow({
     ?? summary.agents.find((item) => item.agent !== null);
   const title = rowTitle(summary);
   const context = rowContext(summary);
-  const status = statusLabel(summary.status);
-  const message = summary.preview?.text.trim() || summary.storedLastMessage;
-  const preview = !summary.preview?.text.trim() ? message ?? status
-    : `${summary.preview.fromUser ? 'You: ' : ''}${summary.preview.text}`;
+  const { status, message, preview } = rowPreview(summary);
   // herdr's own sentence, which already says what to do about it.
   const deviceIcon = useDeviceIcon(summary.connectionId);
   const restoreFailed = summary.restoreError !== null ? `Couldn't restore. ${summary.restoreError}` : null;
@@ -125,13 +123,4 @@ export const ChatRow = memo(function ChatRow({
   );
 });
 
-export function formatListTime(timestamp: number): string {
-  const date = new Date(timestamp);
-  const now = new Date();
-  const startOfDay = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
-  const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
-  if (days === 0) return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return date.toLocaleDateString(undefined, { weekday: 'short' });
-  return date.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
-}
+export { formatListTime };

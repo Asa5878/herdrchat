@@ -10,7 +10,7 @@ import { radius, size, spacing, typography, useScaledLine } from '@/theme/tokens
 import { StatusMark } from './StatusMark';
 import { formatListTime } from './ChatRow';
 import { rowTestKey, type HostRef } from './listedChat';
-import { paneContext, paneTitle, statusLabel } from './rowText';
+import { paneContext, paneTitle, rowPreview } from './rowText';
 import type { ChatSummary, PaneSummary } from './useWorkspaces';
 
 /**
@@ -56,9 +56,7 @@ export const PaneRow = memo(function PaneRow({
   const working = pane.status === 'working';
   const provider = agentName(pane.agent.agent);
   const folder = pane.agent.cwd.split('/').filter(Boolean).slice(-2).join('/');
-  const status = statusLabel(pane.status);
-  const message = pane.preview?.text.trim() || pane.storedLastMessage;
-  const preview = !pane.preview?.text.trim() ? message ?? status : `${pane.preview.fromUser ? 'You: ' : ''}${pane.preview.text}`;
+  const { status, message, preview } = rowPreview(pane);
   const workspace = summary.title || summary.workspaceId;
   const where = summary.host?.label;
   const context = paneContext(pane);

@@ -1,20 +1,14 @@
 import { router } from 'expo-router';
 
 import { isSplitDevice } from '@/components/AdaptiveColumns';
-import type { TerminalPaneKind } from '@/lib/terminal/command';
+import type { TerminalRowParams } from '@/lib/terminal/listRows';
 import { chatSelectionOf, terminalOf, useChatSelection } from '@/state/chatSelection';
 
-/** What `app/chat/terminal` is opened with. */
-export interface TerminalRouteParams {
-  /** The pane's host. */
-  connectionId: string;
-  paneId: string;
-  /** Which attach it takes (`paneKind`): `agent attach` by pane id, or `terminal attach` by terminal id. */
-  kind: TerminalPaneKind;
-  /** The pane's terminal (the snapshot's `terminal_id`); `''` when the snapshot had none. */
-  terminalId: string;
-  title: string;
-}
+/**
+ * What `app/chat/terminal` is opened with. The same fields a terminal row
+ * hands over (`terminalRowParams` in `src/lib/terminal/listRows.ts`).
+ */
+export type TerminalRouteParams = TerminalRowParams;
 
 /**
  * Opens a pane's terminal. On a phone it is pushed over what opened it: a

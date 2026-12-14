@@ -1,10 +1,9 @@
 import type * as SQLite from 'expo-sqlite';
 import { create } from 'zustand';
 
-import { chatTitle } from '@/lib/chatTitle';
-import {
-  sessionSignature,
-  type AgentInfo,
+import { observeOne, type ActivityPreview } from '@/lib/chatActivity';
+import type {
+  AgentInfo,
 } from '@/lib/herdr/models';
 import {
   loadChatActivity,
@@ -12,22 +11,11 @@ import {
   type StoredChatActivity,
 } from './db';
 
-/** Doing's window, in milliseconds, from the hours the person picked. */
-export function doingGraceMs(hours: number): number {
-  return Math.max(0, hours) * 60 * 60 * 1000;
-}
-
-/**
- * The default Doing window (`DEFAULT_DOING_HOURS`), for callers that have not
- * read the setting. Kept apart from `settings.ts` so a test mocking the
- * settings store cannot turn it into NaN.
- */
-export const DOING_GRACE_MS = doingGraceMs(2);
-
-interface ActivityPreview {
-  sessionSig: string;
-  preview: { text: string; timestamp: number | null };
-}
+/** Doing's window and its default live in `src/lib/doing.ts` (shared with the desktop app). */
+export { DOING_GRACE_MS, doingGraceMs } from '@/lib/doing';
+/** The observation rule is pure (`src/lib/chatActivity.ts`), shared with the desktop app. */
+export { activityStamp, observeOne } from '@/lib/chatActivity';
+export type { ActivityPreview, ChatActivityRecord } from '@/lib/chatActivity';
 
 interface ChatActivityState {
   byPane: ReadonlyMap<string, StoredChatActivity>;
@@ -44,80 +32,6 @@ interface ChatActivityState {
 }
 
 const keyOf = (connectionId: string, paneId: string) => `${connectionId}\n${paneId}`;
-
-/**
- * A pane's state and title, not its changing spinner. A changed poll gets the
- * observation time; an unchanged poll keeps the original time.
- */
-export function activityStamp(agent: AgentInfo): string {
-  return JSON.stringify([
-    agent.agent,
-    agent.agentStatus,
-    agent.agentSession?.value ?? null,
-    agent.stateChangeSeq,
-    agent.completionSeq,
-    agent.inputPending,
-    agent.name,
-    agent.title,
-  ]);
-}
-
-function observeOne(
-  connectionId: string,
-  agent: AgentInfo,
-  previous: StoredChatActivity | undefined,
-  cached: ActivityPreview | undefined,
-  now: number
-): StoredChatActivity {
-  const liveSessionSig = sessionSignature([agent]);
-  const sessionSig = liveSessionSig ?? (
-    agent.agent === 'codex' && previous?.workspaceId === agent.workspaceId && previous.sessionSig?.startsWith('codex:')
-      ? previous.sessionSig
-      : null
-  );
-  const stamp = activityStamp(agent);
-  const sameSession = previous !== undefined && previous.workspaceId === agent.workspaceId && previous.sessionSig === sessionSig;
-  const retainedActivity = sameSession && previous.activityStamp === stamp;
-  const activityAt = retainedActivity ? previous.activityAt : now;
-  const terminal = agent.agentStatus === 'idle' || agent.agentStatus === 'done';
-  const newlyFinished = terminal && sameSession && (
-    previous.status === 'working' ||
-    (agent.completionSeq !== null && agent.completionSeq > (previous.completionSeq ?? -1))
-  );
-  const completionStillCurrent = terminal && sameSession &&
-    previous.completedAt !== null &&
-    previous.completionSeq === agent.completionSeq;
-  const preview = cached !== undefined && cached.sessionSig === liveSessionSig ? cached.preview : undefined;
-  const previewAt = preview?.timestamp ?? null;
-  const completedAt = completionStillCurrent
-    ? previous.completedAt
-    : newlyFinished
-      ? previewAt !== null && previewAt > previous.activityAt ? previewAt : now
-      : null;
-  const title = chatTitle({
-    agentName: agent.name,
-    sessionTitle: agent.title,
-    workspaceLabel: null,
-    workspaceId: null,
-  }) || (sameSession ? previous.title : null);
-  const lastMessage = preview?.text.trim() || (sameSession ? previous.lastMessage : null);
-  if (retainedActivity && previous.completedAt === completedAt &&
-      previous.title === title && previous.lastMessage === lastMessage) return previous;
-
-  return {
-    connectionId,
-    workspaceId: agent.workspaceId,
-    paneId: agent.paneId,
-    sessionSig,
-    activityAt,
-    completedAt,
-    status: agent.agentStatus,
-    completionSeq: agent.completionSeq,
-    activityStamp: stamp,
-    title,
-    lastMessage,
-  };
-}
 
 let hydrating = false;
 

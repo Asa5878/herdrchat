@@ -805,12 +805,7 @@ export class TranscriptStore {
         }
         body = body.slice(secondNewline + 1);
       }
-      const messages = parseTranscript(body);
-      const last = findLast(
-        messages,
-        // A command's note ("Cancelled") is neither news nor the conversation.
-        (message) => !message.isSidechain && !isToolOnly(message) && message.role !== 'system' && previewText(message) !== null
-      );
+      const last = latestPreviewMessage(body);
       if (last !== undefined) result.set(key, last);
     }
     return result;
@@ -1072,4 +1067,14 @@ function findLast<T>(items: readonly T[], predicate: (item: T) => boolean): T | 
     if (item !== undefined && predicate(item)) return item;
   }
   return undefined;
+}
+
+/** Shared selection for local and SSH preview windows. */
+export function latestPreviewMessage(body: string): ChatMessage | undefined {
+  const messages = parseTranscript(body);
+  return findLast(
+    messages,
+    // A command's note ("Cancelled") is neither news nor the conversation.
+    (message) => !message.isSidechain && !isToolOnly(message) && message.role !== 'system' && previewText(message) !== null
+  );
 }

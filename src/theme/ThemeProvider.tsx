@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Appearance, useColorScheme } from 'react-native';
 
+import type { ThemePreference } from '@/lib/settings';
 import { applyOverrides, type HostThemeOverrides } from '@/lib/theme/resolve';
 import { avatarPalette, darkPalette, lightPalette, type Palette } from './tokens';
 
 export type ColorSchemeName = 'light' | 'dark';
-export type ThemePreference = 'system' | ColorSchemeName;
+export type { ThemePreference };
 
 export interface Theme {
   scheme: ColorSchemeName;

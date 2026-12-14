@@ -164,7 +164,7 @@ export const DEMO_THINK_REPLY = 'Thought it over. The plan holds: ship the fix f
  * A reply with a table, in the shape agents use to compare things. Each part
  * is one that used to push a row out of line with its header: columns of very
  * different widths, a cell long enough to wrap, a right-aligned number column,
- * bold and code in cells, and a pipe inside a code span.
+ * bold and code in cells, and an escaped pipe inside a code span.
  */
 export const DEMO_TABLE_REPLY = [
   'Here is how the three ways in compare:',
@@ -173,9 +173,13 @@ export const DEMO_TABLE_REPLY = [
   '|---|---|--:|---|',
   '| **SSH** | `ssh-keygen` | 38 | Works wherever the port is open; the host key is pinned on first contact. |',
   '| Tailscale | one login | 12 | Nothing exposed to the internet. |',
-  '| Relay | none | 140 | Push only, never chat: `watcher | relay | APNs`. |',
+  '| Relay | none | 140 | Push only, never chat: `watcher \\| relay \\| APNs`. |',
   '',
   'Tailscale is the one to start with.',
+  '',
+  '## Next step',
+  '',
+  'Install it on the Mac and the phone, then add the host.',
 ].join('\n');
 
 // MARK: - Code blocks

@@ -1,5 +1,7 @@
+import schema from '@/lib/schema.json';
 import * as SQLite from 'expo-sqlite';
 
+import type { ChatActivityRecord } from '@/lib/chatActivity';
 import type { ChatPref } from '@/lib/chatPrefs';
 import type { ThreadRead } from '@/lib/unread';
 import type { ServerConnection } from './connections';
@@ -34,96 +36,7 @@ export async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
       sort_order  INTEGER NOT NULL DEFAULT 0
     );
 
-    CREATE TABLE IF NOT EXISTS settings (
-      key   TEXT PRIMARY KEY NOT NULL,
-      value TEXT NOT NULL
-    );
-
-    -- One row per rendered bubble. session_sig is what makes a thread's identity
-    -- its Claude session rather than its workspace slot: when a workspace is
-    -- reused by a new chat the signature changes and the old rows are dropped,
-    -- so the previous conversation cannot bleed into the new one.
-    CREATE TABLE IF NOT EXISTS messages (
-      connection_id TEXT NOT NULL,
-      workspace_id  TEXT NOT NULL,
-      session_sig   TEXT NOT NULL,
-      message_id    TEXT NOT NULL,
-      seq           INTEGER NOT NULL,
-      payload       TEXT NOT NULL,
-      PRIMARY KEY (connection_id, workspace_id, message_id)
-    );
-
-    CREATE INDEX IF NOT EXISTS messages_thread_seq
-      ON messages (connection_id, workspace_id, seq);
-
-    -- Where the live tail should resume for a given transcript file, so a reopen
-    -- costs nothing instead of re-reading the window.
-    CREATE TABLE IF NOT EXISTS tail_cursors (
-      connection_id TEXT NOT NULL,
-      workspace_id  TEXT NOT NULL,
-      path          TEXT NOT NULL,
-      consumed      INTEGER NOT NULL,
-      PRIMARY KEY (connection_id, workspace_id, path)
-    );
-
-    -- When each thread was last opened. Unread is DERIVED from this against the
-    -- preview (see src/lib/unread.ts) rather than stored as a flag, so there is
-    -- no second source of truth to fall out of step.
-    --
-    -- session_sig because a workspace id is a slot herdr reuses, and without it
-    -- a new chat would inherit the previous chat's read marker and never
-    -- announce its first message.
-    CREATE TABLE IF NOT EXISTS thread_reads (
-      connection_id TEXT NOT NULL,
-      workspace_id  TEXT NOT NULL,
-      session_sig   TEXT NOT NULL,
-      opened_at     INTEGER NOT NULL,
-      PRIMARY KEY (connection_id, workspace_id)
-    );
-
-    -- Prompts sent from this device, newest first, so they can be re-sent
-    -- without retyping. Scoped per connection because the useful prompts are
-    -- host-specific — "run the tests" means a different thing on each machine.
-    --
-    -- Deliberately not synced with anything and trimmed to a small cap: this is
-    -- a convenience, not a record, and it holds whatever the user typed.
-    CREATE TABLE IF NOT EXISTS prompts (
-      connection_id TEXT NOT NULL,
-      text          TEXT NOT NULL,
-      created_at    INTEGER NOT NULL,
-      PRIMARY KEY (connection_id, text)
-    );
-
-    -- Pinned and muted chats. Stamped with the session for the reason
-    -- thread_reads is: a pin or mute on a recycled workspace slot must not
-    -- carry over to the next chat in it (see src/lib/chatPrefs.ts).
-    CREATE TABLE IF NOT EXISTS chat_prefs (
-      connection_id TEXT NOT NULL,
-      workspace_id  TEXT NOT NULL,
-      session_sig   TEXT NOT NULL,
-      pinned_at     INTEGER,
-      muted         INTEGER NOT NULL DEFAULT 0,
-      PRIMARY KEY (connection_id, workspace_id)
-    );
-
-    -- The newest activity this phone observed for each pane, and the first time
-    -- it saw a turn finish. herdr has no wall-clock completion field, so this
-    -- phone's observation supplies Doing's window (Settings > Conversations)
-    -- and a time for a card whose transcript snippet is not available yet.
-    CREATE TABLE IF NOT EXISTS chat_activity (
-      connection_id TEXT NOT NULL,
-      workspace_id  TEXT NOT NULL,
-      pane_id       TEXT NOT NULL,
-      session_sig   TEXT,
-      activity_at   INTEGER NOT NULL,
-      completed_at  INTEGER,
-      status        TEXT NOT NULL,
-      completion_seq INTEGER,
-      activity_stamp TEXT NOT NULL,
-      title         TEXT,
-      last_message  TEXT,
-      PRIMARY KEY (connection_id, pane_id)
-    );
+    ${schema.tables.join('\n')}
 
     -- Superseded by thread_reads. Safe to drop unconditionally: the old table
     -- had no session_sig and nothing ever wrote to it, so there is no state to
@@ -138,15 +51,10 @@ export async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   `);
 
   await addColumnIfMissing(db, 'connections', 'session_name', "TEXT NOT NULL DEFAULT ''");
-  await addColumnIfMissing(db, 'chat_activity', 'title', 'TEXT');
-  await addColumnIfMissing(db, 'chat_activity', 'last_message', 'TEXT');
-  await inTransaction(db, () => db.execAsync(`
-    UPDATE chat_activity SET completed_at = NULL
-    WHERE completed_at = activity_at AND NOT EXISTS (
-      SELECT 1 FROM settings WHERE key = 'chatActivity.observedCompletion'
-    );
-    INSERT OR IGNORE INTO settings (key, value) VALUES ('chatActivity.observedCompletion', '1');
-  `));
+  for (const [name, definition] of Object.entries(schema.activityColumns)) {
+    await addColumnIfMissing(db, 'chat_activity', name, definition);
+  }
+  await inTransaction(db, () => db.execAsync(schema.completion.join('\n')));
 }
 
 /**
@@ -344,19 +252,7 @@ export async function saveChatPref(
 
 // MARK: - Chat activity
 
-export interface StoredChatActivity {
-  connectionId: string;
-  workspaceId: string;
-  paneId: string;
-  sessionSig: string | null;
-  activityAt: number;
-  completedAt: number | null;
-  status: string;
-  completionSeq: number | null;
-  activityStamp: string;
-  title: string | null;
-  lastMessage: string | null;
-}
+export type StoredChatActivity = ChatActivityRecord;
 
 /** The activity observations saved on this phone for every host. */
 export async function loadChatActivity(
