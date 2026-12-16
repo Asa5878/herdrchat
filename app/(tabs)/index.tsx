@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { AdaptiveColumns, useSplitLayout } from '@/components/AdaptiveColumns';
 import { EmptyState } from '@/components/EmptyState';
 import { Screen } from '@/components/Screen';
@@ -5,10 +7,13 @@ import ChatsList from '@/features/chats/ChatsList';
 import { useShownDetail } from '@/features/chats/useShownDetail';
 import { SidebarTabs } from '@/features/root/SidebarTabs';
 import { usePendingPaneOpen } from '@/features/spaces/usePendingPaneOpen';
+import { ChatTabsLayer } from '@/features/thread/ChatTabsLayer';
 import { terminalBackControl } from '@/features/terminal/backControl';
 import TerminalScreen from '@/features/terminal/TerminalScreen';
 import ThreadScreen from '@/features/thread/ThreadScreen';
+import { chatKey } from '@/lib/chatKey';
 import { useWelcomeGate } from '@/features/welcome/useWelcomeGate';
+import { tabsEntryKey } from '@/state/chatTabs';
 import { chatOf, terminalOf, useChatSelection } from '@/state/chatSelection';
 
 /**
@@ -30,6 +35,16 @@ export default function ChatsScreen() {
   const chat = chatOf(shown);
   const terminal = terminalOf(shown);
   const selected = chat?.workspaceId;
+  /** The open chat's measured header height, which its terminal tabs start under. */
+  const [headerHeight, setHeaderHeight] = useState(0);
+  /**
+   * The chat whose terminal tabs may show: only on a wide screen with a chat
+   * in the detail. Another detail, or a narrow window, hides the layer's panes
+   * but keeps them mounted.
+   */
+  const shownTabsKey = wide && chat !== null
+    ? tabsEntryKey(chat.connectionId, chatKey({ workspaceId: chat.workspaceId, paneId: chat.paneId }))
+    : null;
   return (
     <AdaptiveColumns sidebar={
       <>
@@ -41,6 +56,10 @@ export default function ChatsScreen() {
         <SidebarTabs active="Chats" />
       </>
     }>
+      {/* Every chat's open terminal tabs, mounted here so switching chats
+          keeps them running; behind the thread screen, which is transparent
+          and shows only its header when a terminal tab is on screen. */}
+      <ChatTabsLayer shownKey={shownTabsKey} top={headerHeight} />
       {chat !== null ? (
         // Keyed by pane too, so moving between a workspace and one of its
         // agents remounts the thread instead of carrying one's state over.
@@ -52,6 +71,7 @@ export default function ChatsScreen() {
           listedSig={chat.sig}
           title={chat.title}
           onBack={wide ? undefined : () => select(null)}
+          onHeaderHeight={setHeaderHeight}
         />
       ) : terminal !== null ? (
         // Keyed as the phone's route keys it: another pane is another shell,

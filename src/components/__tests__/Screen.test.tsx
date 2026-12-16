@@ -51,6 +51,16 @@ describe('tablet support', () => {
     expect(screen.getByTestId('screen-content').props.style.maxWidth).toBeUndefined();
     expect(screen.getByTestId('screen-content')).toHaveStyle({ flex: 1, width: '100%' });
   });
+
+  // A terminal tab is drawn by a layer behind the chat screen: the chat screen
+  // (only its header visible) must not paint over it or swallow taps meant for it.
+  it('drops its background and lets touches through when transparent', async () => {
+    const screen = await render(<Screen presentation="edge-to-edge" transparent><Text>Conversation</Text></Screen>);
+    const content = screen.getByTestId('screen-content');
+    expect(content.props.pointerEvents).toBe('box-none');
+    expect(content.parent?.props.pointerEvents).toBe('box-none');
+    expect(content.parent).toHaveStyle({ backgroundColor: 'transparent' });
+  });
 });
 
 describe('form sheet', () => {

@@ -10,6 +10,7 @@ import {
   type ServerConnection,
 } from '@/state/connections';
 import { SELECTED_KEY } from '@/state/Hydrate';
+import { useChatTabs } from '@/state/chatTabs';
 import { clearHostSettings } from '@/state/hostTheme';
 import { clearAttachmentCopies } from '@/state/attachmentFiles';
 import {
@@ -86,6 +87,7 @@ export async function resetAppData(
       // stay on screen until the next launch finds its row gone.
       await clearHostSettings(db, connection.id);
       await deleteConnection(db, connection.id);
+      useChatTabs.getState().forgetConnection(connection.id);
     } catch {
       remaining.push(connection);
     }

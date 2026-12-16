@@ -8,6 +8,7 @@ import { loadHostThemes, mirrorHostThemes } from './hostTheme';
 import { loadSlashCatalogues, mirrorSlashCatalogues } from './slashCommands';
 import { loadUsageConsent } from './usage';
 import { loadChatActivities, mirrorChatActivity } from './chatActivity';
+import { loadChatTabsIntoStore, mirrorChatTabs } from './chatTabs';
 import { decodeListMode } from '@/lib/listModes';
 import {
   SETTINGS_DEFAULTS,
@@ -40,6 +41,7 @@ export function Hydrate({ children }: { children: ReactNode }) {
   // And to each connection's slash-command catalogue.
   useEffect(() => mirrorSlashCatalogues(db), [db]);
   useEffect(() => mirrorChatActivity(db), [db]);
+  useEffect(() => mirrorChatTabs(db), [db]);
 
   useEffect(() => {
     void (async () => {
@@ -93,6 +95,8 @@ export function Hydrate({ children }: { children: ReactNode }) {
           // footer offers no setup where it is already done.
           loadUsageConsent(db).catch(() => undefined),
           loadChatActivities(db).catch(() => undefined),
+          // Each chat's open terminal tabs, restored when the chat confirms its session.
+          loadChatTabsIntoStore(db).catch(() => undefined),
         ]);
       hydrateSettings({
         themePreference: isThemePreference(theme) ? theme : SETTINGS_DEFAULTS.themePreference,

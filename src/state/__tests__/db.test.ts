@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { clearCachedMessages, clearConnectionSettings, clearPrompts, deleteConnection, inTransaction, loadChatActivity, loadChatPrefs, migrate, saveChatActivity, saveChatPref } from '../db';
+import { clearCachedMessages, clearConnectionSettings, clearPrompts, deleteConnection, inTransaction, loadChatActivity, loadChatPrefs, migrate, saveChatActivity, saveChatPref, saveChatTab, deleteChatTab, loadChatTabs } from '../db';
 
 it('clears all transcript content, but leaves credentials and host rows alone', async () => {
   const runAsync = jest.fn(async () => undefined);
@@ -141,7 +141,7 @@ itWithSqlite('migrates old activity rows twice and round-trips their conversatio
 // the removed one's history.
 itWithSqlite('deletes a host\'s rows and its machines\' rows, and nothing of its neighbours', async () => {
   const { raw, db } = realDb();
-  const tables = ['messages', 'tail_cursors', 'thread_reads', 'chat_prefs', 'chat_activity', 'prompts'];
+  const tables = ['messages', 'tail_cursors', 'thread_reads', 'chat_prefs', 'chat_activity', 'prompts', 'chat_tabs'];
   raw.exec('CREATE TABLE connections (id TEXT)');
   for (const table of tables) raw.exec(`CREATE TABLE ${table} (connection_id TEXT)`);
   const ids = ['h1', 'h1/m1', 'h1/m2', 'h10', 'h10/m1', 'h_', 'x/h1'];
@@ -177,4 +177,26 @@ itWithSqlite('clears a host\'s settings and its machines\', and nothing of its n
   const left = raw.prepare('SELECT key FROM settings ORDER BY key').all() as { key: string }[];
   // `h1/m1` alone is no host's setting: settings are `<name>.<id>`.
   expect(left.map((row) => row.key)).toEqual(['h1/m1', 'hostMachines.h10', 'lastCwd.h10/m1', 'lastCwd.xh1/m1', 'theme']);
+});
+
+// A chat's terminal tabs survive a restart as rows stamped with its session,
+// and go with their host like every other per-host row.
+itWithSqlite('round-trips a chat\'s terminal tabs and drops them with their host', async () => {
+  const { raw, db } = realDb();
+  await migrate(db);
+  const tabs = [
+    { kind: 'shell' as const, id: 1 },
+    { kind: 'agent' as const, paneId: 'w6:p1', terminalId: 'term_w6_p1', label: 'Claude' },
+  ];
+  await saveChatTab(db, { connectionId: 'h1', chat: 'w6', sessionSig: 'sig1', tabs, active: 'agent:w6:p1' });
+  await saveChatTab(db, { connectionId: 'h1', chat: 'w6/w6:p1', sessionSig: null, tabs: [{ kind: 'shell', id: 1 }], active: 'chat' });
+  expect((await loadChatTabs(db)).filter((row) => row.connectionId === 'h1')).toEqual(expect.arrayContaining([
+    { connectionId: 'h1', chat: 'w6', sessionSig: 'sig1', tabs, active: 'agent:w6:p1' },
+    { connectionId: 'h1', chat: 'w6/w6:p1', sessionSig: null, tabs: [{ kind: 'shell', id: 1 }], active: 'chat' },
+  ]));
+  await deleteChatTab(db, 'h1', 'w6/w6:p1');
+  expect((await loadChatTabs(db)).some((row) => row.chat === 'w6/w6:p1')).toBe(false);
+  raw.prepare("INSERT INTO connections (id, name, host, port, username, auth_kind, herdr_path, sort_order) VALUES ('h1', 'Host', 'h', 22, 'u', 'password', 'herdr', 0)").run();
+  await deleteConnection(db, 'h1');
+  expect((await loadChatTabs(db)).some((row) => row.connectionId === 'h1')).toBe(false);
 });

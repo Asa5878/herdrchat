@@ -27,15 +27,19 @@ export function Screen({
    * status bar on either platform.
    */
   presentation = 'full',
+  transparent = false,
 }: {
   children: ReactNode;
   presentation?: 'full' | 'sheet' | 'form-sheet' | 'edge-to-edge';
+  /** No background: a terminal layer is drawn underneath this screen (its header only). */
+  transparent?: boolean;
 }) {
   const { colors } = useTheme();
   // Let Yoga adapt to rotation and window resizing without device detection.
   const content = (
     <View
       testID="screen-content"
+      pointerEvents={transparent ? 'box-none' : 'auto'}
       style={{ flex: 1, width: '100%', maxWidth: presentation === 'edge-to-edge' ? undefined : size.contentMaxWidth, alignSelf: 'center' }}>
       {children}
     </View>
@@ -47,7 +51,13 @@ export function Screen({
   // inset there was an empty band above its title.
   if (presentation === 'form-sheet') return <FormSheet>{content}</FormSheet>;
   if (presentation === 'edge-to-edge' || (presentation === 'sheet' && Platform.OS === 'ios')) {
-    return <View style={{ flex: 1, backgroundColor: colors.systemBackground }}>{content}</View>;
+    return (
+      <View
+        pointerEvents={transparent ? 'box-none' : 'auto'}
+        style={{ flex: 1, backgroundColor: transparent ? 'transparent' : colors.systemBackground }}>
+        {content}
+      </View>
+    );
   }
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.systemBackground }} edges={['top', 'left', 'right']}>

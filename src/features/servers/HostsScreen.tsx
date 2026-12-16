@@ -27,6 +27,7 @@ import {
   useConnections,
   type ServerConnection,
 } from '@/state/connections';
+import { useChatTabs } from '@/state/chatTabs';
 import { deleteConnection, setSetting } from '@/state/db';
 import { clearHostSettings } from '@/state/hostTheme';
 import { useBadge } from '@/state/badge';
@@ -87,6 +88,7 @@ export default function ServersScreen() {
           // What the user actually asked for, and it happens now.
           await clearSecrets(connection.id);
           await deleteConnection(db, connection.id);
+          useChatTabs.getState().forgetConnection(connection.id);
           // Its theme in memory with its settings rows, or a host re-added
           // under the same id would open in the old colours.
           await clearHostSettings(db, connection.id);

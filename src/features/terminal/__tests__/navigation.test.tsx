@@ -40,6 +40,8 @@ jest.mock('@/state/connections', () => ({
   isDemo: () => false,
 }));
 jest.mock('@/features/welcome/useWelcomeGate', () => ({ useWelcomeGate: () => {} }));
+// The persistent terminal layer owns native terminal views; its own tests cover it.
+jest.mock('@/features/thread/ChatTabsLayer', () => ({ ChatTabsLayer: () => null }));
 jest.mock('@/features/chats/ChatsList', () => ({
   __esModule: true,
   default: (props: Record<string, unknown>) => {

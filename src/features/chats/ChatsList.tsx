@@ -51,6 +51,7 @@ import {
 } from '@/lib/listModes';
 import { decodeActiveDays, shouldAskForStar } from '@/lib/welcome';
 import { doingGraceMs } from '@/state/chatActivity';
+import { useChatTabs } from '@/state/chatTabs';
 import { chatOf, useChatSelection } from '@/state/chatSelection';
 import { useSpaceLayoutSheet } from '@/state/spaceLayout';
 import { clientFor, isDemo, newConnection, useSelectedConnection } from '@/state/connections';
@@ -194,6 +195,8 @@ function ChatsForServer({ selectedWorkspaceId, selectedConnectionId, selectedTer
     // goes with it. Not by `selectedWorkspaceId`: with a terminal open no
     // workspace is selected, and the terminal stayed on a pane that was gone.
     onClosed: useCallback((workspaceId: string, closedOn: string) => {
+      // The workspace is gone, so its chats' terminal tabs close with it.
+      useChatTabs.getState().forgetWorkspace(closedOn, workspaceId);
       const closed = summaries.find((item) => item.workspaceId === workspaceId && item.connectionId === closedOn);
       const paneIds = closed === undefined ? []
         : [...closed.panes.map((pane) => pane.paneId), ...closed.shellPanes.map((pane) => pane.paneId)];

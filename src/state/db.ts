@@ -3,6 +3,7 @@ import * as SQLite from 'expo-sqlite';
 
 import type { ChatActivityRecord } from '@/lib/chatActivity';
 import type { ChatPref } from '@/lib/chatPrefs';
+import { parseStoredTabs, storedActive, type TerminalTab } from '@/lib/shellTabs';
 import type { ThreadRead } from '@/lib/unread';
 import type { ServerConnection } from './connections';
 
@@ -143,7 +144,7 @@ export async function deleteConnection(db: SQLite.SQLiteDatabase, id: string): P
     // removed. Leaving them behind also let a re-added host inherit another
     // host's prompt history, because connection ids are reused from the row
     // that made them.
-    for (const table of ['messages', 'tail_cursors', 'thread_reads', 'chat_prefs', 'chat_activity', 'prompts']) {
+    for (const table of ['messages', 'tail_cursors', 'thread_reads', 'chat_prefs', 'chat_activity', 'prompts', 'chat_tabs']) {
       await db.runAsync(`DELETE FROM ${table} WHERE ${UNDER_CONNECTION}`, id, id, id);
     }
   });
@@ -317,6 +318,66 @@ export async function saveChatActivity(
     activity.title,
     activity.lastMessage
   );
+}
+
+// MARK: - Chat terminal tabs
+
+/** One chat's persisted tab strip, as `chat_tabs` stores it. */
+export interface StoredChatTabs {
+  connectionId: string;
+  /** The chat key (`chatKey`: workspace, or workspace/pane for one agent's chat). */
+  chat: string;
+  /** The session the tabs belonged to, or null before the chat reported one. */
+  sessionSig: string | null;
+  tabs: readonly TerminalTab[];
+  /** The tab on screen: the chat, or a tab's key. */
+  active: string;
+}
+
+/** Every chat's saved tab strip, for launch. A row that cannot be read opens no tabs. */
+export async function loadChatTabs(db: SQLite.SQLiteDatabase): Promise<StoredChatTabs[]> {
+  const rows = await db.getAllAsync<{
+    connection_id: string;
+    chat_key: string;
+    session_sig: string;
+    tabs: string;
+    active: string;
+  }>('SELECT connection_id, chat_key, session_sig, tabs, active FROM chat_tabs');
+  const result: StoredChatTabs[] = [];
+  for (const row of rows) {
+    const tabs = parseStoredTabs(row.tabs);
+    if (tabs === null) continue;
+    result.push({
+      connectionId: row.connection_id,
+      chat: row.chat_key,
+      sessionSig: row.session_sig === '' ? null : row.session_sig,
+      tabs,
+      active: storedActive(row.active, tabs),
+    });
+  }
+  return result;
+}
+
+export async function saveChatTab(db: SQLite.SQLiteDatabase, entry: StoredChatTabs): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO chat_tabs (connection_id, chat_key, session_sig, tabs, active, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(connection_id, chat_key) DO UPDATE SET
+       session_sig = excluded.session_sig,
+       tabs = excluded.tabs,
+       active = excluded.active,
+       updated_at = excluded.updated_at`,
+    entry.connectionId,
+    entry.chat,
+    entry.sessionSig ?? '',
+    JSON.stringify(entry.tabs),
+    entry.active,
+    Date.now()
+  );
+}
+
+export async function deleteChatTab(db: SQLite.SQLiteDatabase, connectionId: string, chat: string): Promise<void> {
+  await db.runAsync('DELETE FROM chat_tabs WHERE connection_id = ? AND chat_key = ?', connectionId, chat);
 }
 
 // MARK: - Transactions

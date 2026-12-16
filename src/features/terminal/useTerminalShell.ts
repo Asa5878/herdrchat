@@ -148,6 +148,11 @@ export function useTerminalShell({ connection, pane, onOpened }: {
   }, [launches, onOpened]);
 
   const onSizeChange = useCallback((next: TerminalSize) => {
+    // A view laid out nowhere (a tab in the background, a screen being left)
+    // reports no cells. Opening a shell at that size, or resizing the host's
+    // pane to it, would garble a full-screen program: it keeps the size it
+    // had until the view is shown again.
+    if (next.cols < 2 || next.rows < 2) return;
     const first = size.current === null;
     size.current = next;
     if (first) {
