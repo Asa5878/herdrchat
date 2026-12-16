@@ -74,15 +74,29 @@ jest.mock('@/features/thread/useThread', () => ({
     offline: mockOffline,
     transcriptPaths: [],
     paused: mockPaused,
-    messages: [{ id: 'm1', role: 'assistant', segments: [{ kind: 'text', text: 'Hello' }], timestamp: null, agentLabel: null, isSidechain: false }],
+    messages: [{ id: 'm1', role: 'assistant', segments: [{ kind: mockOnlyTools ? 'thinking' : 'text', text: 'Hello' }], timestamp: null, agentLabel: null, isSidechain: false }],
+    loadOlder: mockLoadOlder,
     sessionMeta: mockSessionMeta,
     workingDirName: mockWorkingDirName, status: 'idle',
     isBlocked: false, overlay: null, overlayBusy: false, sendOverlayKeys: jest.fn(), isSending: false, canSend: true, loading: mockLoading,
-    reachedStart: true, failedIds: new Set(), agentsPane: mockAgentsPane, agentsPaneAt: mockAgentsPane === null ? null : Date.now(),
+    reachedStart: !mockOnlyTools, failedIds: new Set(), agentsPane: mockAgentsPane, agentsPaneAt: mockAgentsPane === null ? null : Date.now(),
     sessionState: 'ok', error: 'Conversation updates paused. Reconnecting.',
     reload: mockReload, clearError: mockClearError, send: mockSend,
   }),
 }));
+
+it('offers a manual page when only a folded tool row remains and there is no room to scroll', async () => {
+  mockLoading = false;
+  mockOnlyTools = true;
+  try {
+    const screen = await render(<ThreadScreen workspaceId="w1" />);
+    await fireEvent.press(screen.getByText('Load earlier messages'));
+    expect(mockLoadOlder).toHaveBeenCalledTimes(1);
+  } finally {
+    mockOnlyTools = false;
+    mockLoading = true;
+  }
+});
 
 it('gives the header and the chat column the same full width, so both side gutters match', async () => {
   const screen = await render(<ThreadScreen workspaceId="w1" />);

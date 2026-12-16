@@ -13,8 +13,16 @@ import { appendMessages } from '@/state/threadCache';
  */
 const OLDER_LINES = 200;
 /**
+ * The first page behind a cached window reads wider. The seed is the last 150
+ * cached messages and the anchor sits at the tail cursor, so the pages just
+ * above it are mostly deduped; one 500-line read finds the prompt where three
+ * 200-line reads did, and the store grows its read chunk to get them in one
+ * host command anyway.
+ */
+const OLDER_CACHE_LINES = 500;
+/**
  * How many pages a single pull may read while every one of them turns out to
- * be entirely deduped. A thread resumed from its cache anchors at the tail
+ * be entirely deduped or leave only folded activity. A resumed chat anchors at the tail
  * cursor, so the first pages back are the cached window itself and yield
  * nothing new; stopping at the first of those left the reader at the top with
  * nothing happening.
@@ -61,7 +69,9 @@ export function useThreadHistory({ client, db, connectionId, cacheKey, aliveRef,
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [reachedStart, setReachedStart] = useState(false);
   const olderSource = useRef<OlderSource | null>(null);
-  const paging = useRef(false);
+  const paging = useRef<OlderSource | null>(null);
+  /** The next page is a cache window's first catch-up and reads `OLDER_CACHE_LINES`. */
+  const catchUp = useRef(false);
   /** When a page last failed, for `OLDER_RETRY_MS`. */
   const olderFailedAt = useRef(0);
 
@@ -101,13 +111,6 @@ export function useThreadHistory({ client, db, connectionId, cacheKey, aliveRef,
     if (!continued) setHistoryVersion((version) => version + 1);
   }, [shown, rebuild]);
 
-  /** Where scroll-up starts: set by the first transcript opened, kept after. */
-  const anchorOlder = useCallback((source: OlderSource) => {
-    if (olderSource.current !== null) return;
-    olderSource.current = source;
-    setReachedStart(source.anchor <= 0 && !source.codexBase);
-  }, []);
-
   /**
    * Prepend a page of older history.
    *
@@ -123,7 +126,8 @@ export function useThreadHistory({ client, db, connectionId, cacheKey, aliveRef,
     if (source === null || (source.anchor <= 0 && !source.codexBase)) return;
     const sig = boundSigRef.current;
 
-    paging.current = true;
+    paging.current = source;
+    let added = false;
     setLoadingOlder(true);
     try {
       const store = new TranscriptStore(client.transport);
@@ -146,30 +150,50 @@ export function useThreadHistory({ client, db, connectionId, cacheKey, aliveRef,
           continue;
         }
 
-        const older = await store.older(current.path, current.label, current.anchor, OLDER_LINES);
+        const lines = catchUp.current ? OLDER_CACHE_LINES : OLDER_LINES;
+        catchUp.current = false;
+        const older = await store.older(current.path, current.label, current.anchor, lines);
         if (!aliveRef.current || sig !== boundSigRef.current || olderSource.current !== current) return;
         olderSource.current = { ...current, anchor: older.startByte };
 
         const fresh = shown.prepend(older.messages);
-        if (fresh.length > 0) rebuild();
+        if (fresh.length > 0) added = true;
 
         if (older.reachedStart && !current.codexBase) {
           setReachedStart(true);
           break;
         }
-        // Only keep paging while the reader has been given nothing.
-        if (fresh.length > 0) break;
+        if (added && shown.hasConversation) break;
       }
     } catch {
       // A failed reach for more history leaves the thread exactly as it was.
       // The reader's next scroll asks again; surfacing a banner for it would
       // push the conversation down to report that nothing happened.
-      olderFailedAt.current = Date.now();
+      if (paging.current === source) olderFailedAt.current = Date.now();
     } finally {
-      paging.current = false;
-      if (aliveRef.current) setLoadingOlder(false);
+      if (paging.current === source) {
+        paging.current = null;
+        if (aliveRef.current) {
+          if (added && sig === boundSigRef.current) rebuild();
+          setLoadingOlder(false);
+        }
+      }
     }
   }, [client, rebuild, shown, aliveRef, boundSigRef]);
+
+  /** Both a cache hit and a fresh snapshot get their first usable anchor here. */
+  const anchorOlder = useCallback((source: OlderSource, fromCache: boolean) => {
+    if (olderSource.current !== null) return;
+    olderSource.current = source;
+    paging.current = null;
+    catchUp.current = fromCache;
+    olderFailedAt.current = 0;
+    setLoadingOlder(false);
+    setReachedStart(source.anchor <= 0 && !source.codexBase);
+    // A single collapsed tool run may not even scroll. Don't wait for a drag
+    // to find the prompt, or block the live tail on that extra read.
+    if (!shown.hasConversation) void loadOlder();
+  }, [loadOlder, shown]);
 
   /** Forget the window: a new session, or a reload. */
   const reset = useCallback(() => {

@@ -115,7 +115,18 @@ export function ThreadMessages({
               {/* FlashList bottom-aligns rows but not its ListHeader. Keep
                   this label with the oldest row, not above the glass. */}
               {index === 0 && (
-                <OlderHistory loading={loadingOlder} reachedStart={reachedStart} />
+                // The bounded backfill can run out of pages (or fail) before
+                // the first bubble. A lone summary has no scroll range on Mac.
+                rows.length === 1 && item.kind === 'tools' && !loadingOlder && !reachedStart ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void loadOlder()}
+                    style={{ minHeight: minTouchTarget, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text variant="footnote" color="tint">Load earlier messages</Text>
+                  </Pressable>
+                ) : (
+                  <OlderHistory loading={loadingOlder} reachedStart={reachedStart} />
+                )
               )}
               <ThreadRow placed={placed} />
               {(item.kind === 'user' || item.kind === 'agent') && failedIds.has(item.message.id) && (

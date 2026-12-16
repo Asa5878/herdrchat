@@ -1101,6 +1101,47 @@ it('continues the window on a tail restart, keeping older history and the list',
   await unmount();
 });
 
+const thought = (id: string): ChatMessage => ({ ...turn(id), segments: [{ kind: 'thinking', text: 'checking' }] });
+
+it.each(['snapshot', 'cache'])('opens a tool-only %s back to a readable turn without a scroll', async source => {
+  mockProbe = { kind: 'size', bytes: 50_000 };
+  if (source === 'cache') {
+    jest.mocked(seedMessages).mockResolvedValue([thought('latest')]);
+    jest.mocked(tailCursor).mockResolvedValue(50_000);
+  } else {
+    mockRecent.mockResolvedValue({ messages: [thought('latest')], consumedBytes: 50_000, startByte: 40_000 });
+  }
+  mockOlder
+    .mockResolvedValueOnce({ messages: [thought('earlier'), { ...turn('hidden'), isSidechain: true }], startByte: 30_000, reachedStart: false })
+    .mockResolvedValueOnce({ messages: [turn('prompt')], startByte: 20_000, reachedStart: false });
+  jest.spyOn(client, 'snapshot').mockResolvedValue(snapshot([agent]));
+  const { result, unmount } = await renderHook(() => useThread(db, client, 'host', 'chat', []));
+  expect(result.current.messages.map(message => message.id)).toEqual(['prompt', 'earlier', 'hidden', 'latest']);
+  expect(mockOlder).toHaveBeenCalledTimes(2);
+  expect(mockOlder.mock.calls[0]?.slice(2)).toEqual(source === 'cache' ? [50_000, 500] : [40_000, 200]);
+  expect(mockOlder.mock.calls[1]?.slice(2)).toEqual([30_000, 200]);
+  expect(result.current.reachedStart).toBe(false);
+  expect(mockTailStarts).toHaveLength(1);
+  await unmount();
+});
+
+it('bounds automatic history reads and leaves the next page available', async () => {
+  mockProbe = { kind: 'size', bytes: 50_000 };
+  mockRecent.mockResolvedValue({ messages: [thought('latest')], consumedBytes: 50_000, startByte: 40_000 });
+  mockOlder.mockImplementation(async (_path, _label, anchor) => ({
+    messages: [thought(String(anchor))], startByte: anchor - 1_000, reachedStart: false,
+  }));
+  jest.spyOn(client, 'snapshot').mockResolvedValue(snapshot([agent]));
+  const { result, unmount } = await renderHook(() => useThread(db, client, 'host', 'chat', []));
+  expect(mockOlder).toHaveBeenCalledTimes(6);
+  expect(result.current.messages).toHaveLength(7);
+  mockOlder.mockResolvedValueOnce({ messages: [turn('prompt')], startByte: 0, reachedStart: true });
+  await act(async () => { await result.current.loadOlder(); });
+  expect(mockOlder.mock.calls[6]?.[2]).toBe(34_000);
+  expect(result.current.messages[0]?.id).toBe('prompt');
+  await unmount();
+});
+
 // Reported: older messages could not be read back. A thread resumed from its
 // cache pages back from the tail cursor, so the first pages are the cached
 // window again; giving up after three of those left the reader at the top with

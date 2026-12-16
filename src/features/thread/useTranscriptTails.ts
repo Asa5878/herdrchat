@@ -62,7 +62,7 @@ interface Options {
   shown: ThreadWindow;
   ingest: (incoming: readonly ChatMessage[], sig: string) => Promise<void>;
   showEnd: (latest: ChatMessage[]) => void;
-  anchorOlder: (source: OlderSource) => void;
+  anchorOlder: (source: OlderSource, fromCache: boolean) => void;
   setLoading: (loading: boolean) => void;
 }
 
@@ -270,7 +270,7 @@ export function useTranscriptTails({
           label: source.label,
           anchor: source.recent?.startByte ?? source.cached!,
           codexBase: source.agent === 'codex',
-        });
+        }, source.recent === null);
         if (!metaSeeded.current.has(source.key)) {
           metaSeeded.current.add(source.key);
           void store.sessionMeta(source.path, source.agent).then(seeded => {

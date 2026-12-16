@@ -1,4 +1,4 @@
-import { receiptKey, type ChatMessage } from './transcript/message';
+import { isToolOnly, receiptKey, type ChatMessage } from './transcript/message';
 import { continueWindow } from './transcript/window';
 
 /**
@@ -26,6 +26,11 @@ export class ThreadWindow {
     return this.arrivals.length === 0;
   }
 
+  /** A whole page of tool calls can collapse into a single row with no prompt. */
+  get hasConversation(): boolean {
+    return this.arrivals.some(message => !message.isSidechain && message.role !== 'system' && !isToolOnly(message));
+  }
+
   /** Show exactly these arrivals: the cache on open, or a reset. Echoes stay. */
   seed(messages: ChatMessage[]): void {
     this.arrivals = messages;
@@ -42,6 +47,10 @@ export class ThreadWindow {
   /** Put what is new of a page of older history above the rest. Returns the new part. */
   prepend(older: readonly ChatMessage[]): ChatMessage[] {
     const fresh = this.unseen(older);
+    // A page requested before a send may land after it. Its prompts are never receipts.
+    for (const baseline of this.baselines.values()) {
+      for (const message of fresh) baseline.add(message.id);
+    }
     this.arrivals.unshift(...fresh);
     return fresh;
   }

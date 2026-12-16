@@ -180,6 +180,7 @@ describe('DemoHost as a filesystem', () => {
     const { store, path } = await transcriptOf(new DemoHost(), DEMO_WORKSPACES.findIndex(w => w.label === 'journal'));
     const first = await store.recent(path, 'claude', 300);
     expect(first.startByte).toBeGreaterThan(0);
+    expect(threadItems(first.messages, { showSidechain: false }).map(row => row.item.kind)).toEqual(['tools']);
     const ids = first.messages.map(message => message.id);
     let anchor = first.startByte;
     for (let guard = 0; ; guard += 1) {
@@ -189,7 +190,7 @@ describe('DemoHost as a filesystem', () => {
       anchor = page.startByte;
       if (guard > 10) throw new Error('never reached the start');
     }
-    expect(ids).toHaveLength(HISTORY_DAYS * 4);
+    expect(ids).toHaveLength(HISTORY_DAYS * 4 + 2); // The trailing call and result, not the progress events.
     expect(ids[0]).toBe('h0-q');
     expect(new Set(ids).size).toBe(ids.length);
   });

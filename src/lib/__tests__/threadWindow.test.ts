@@ -29,6 +29,15 @@ it('never takes a line from before the send as its receipt', () => {
   expect(window.echo('local-1')).toBeDefined();
 });
 
+it('does not confirm a pending send with a matching prompt paged in from history', () => {
+  const window = new ThreadWindow();
+  window.addEcho(line('local-1', 'again', 2));
+  window.prepend([line('old', 'again', 1)]);
+  expect(ids(window)).toEqual(['old', 'local-1']);
+  window.append([line('receipt', 'again', 3)]);
+  expect(window.view().confirmed).toBe(1);
+});
+
 it('lets one line confirm one echo, not two', () => {
   const window = new ThreadWindow();
   window.addEcho(line('local-1', 'yes', 1));

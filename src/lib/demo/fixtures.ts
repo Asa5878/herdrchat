@@ -488,6 +488,14 @@ function historyLines(): string[] {
       }),
     );
   }
+  // The last 300 lines collapse to one tool row. Opening must still show
+  // the last journal entry, even on a screen too tall to scroll.
+  const timestamp = new Date(Date.UTC(2026, 6, 1, 9) + HISTORY_DAYS * 86_400_000).toISOString();
+  lines.push(
+    toolUseLine('Bash', { command: 'run-checks' }, 'checks', 'checks-call', timestamp),
+    ...Array<string>(298).fill('{"type":"progress"}'),
+    toolResultLine('checks', 'OK', false, 'checks-result', timestamp)
+  );
   return lines;
 }
 
