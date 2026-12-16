@@ -78,12 +78,20 @@ beforeEach(() => {
 });
 
 it('lists the notes newest first, each from its chat or another session', async () => {
-  hold('demo');
-  const screen = await render(<NotesScreen />);
-  expect(screen.getByTestId('ysk-summary')).toHaveTextContent('2 notes for you');
-  expect(screen.getAllByTestId(/^ysk-row-/).map((node) => node.props.testID)).toEqual([`ysk-row-${SESSION}`, `ysk-row-${DEMO_YSK_ELSEWHERE}`]);
-  expect(screen.getByTestId(`ysk-from-${SESSION}`)).toHaveTextContent(/^Release notes summary · Today, /);
-  expect(screen.getByTestId(`ysk-from-${DEMO_YSK_ELSEWHERE}`)).toHaveTextContent(/^another session on Demo · Today, /);
+  // The Demo's second note is 40 minutes old (`demoYskStore`), so before 00:40
+  // it read "Yesterday" and this failed on the clock rather than the screen.
+  // Noon keeps both notes on today's date, whatever hour the suite runs at.
+  const now = jest.spyOn(Date, 'now').mockReturnValue(new Date('2026-12-15T12:00:00+08:00').getTime());
+  try {
+    hold('demo');
+    const screen = await render(<NotesScreen />);
+    expect(screen.getByTestId('ysk-summary')).toHaveTextContent('2 notes for you');
+    expect(screen.getAllByTestId(/^ysk-row-/).map((node) => node.props.testID)).toEqual([`ysk-row-${SESSION}`, `ysk-row-${DEMO_YSK_ELSEWHERE}`]);
+    expect(screen.getByTestId(`ysk-from-${SESSION}`)).toHaveTextContent(/^Release notes summary · Today, /);
+    expect(screen.getByTestId(`ysk-from-${DEMO_YSK_ELSEWHERE}`)).toHaveTextContent(/^another session on Demo · Today, /);
+  } finally {
+    now.mockRestore();
+  }
 });
 
 it('offers the chat’s Heads up Learn more, Knew this already, Discuss in chat, Dismiss and Go', async () => {
