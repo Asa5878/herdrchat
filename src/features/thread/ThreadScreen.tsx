@@ -21,7 +21,10 @@ import { MissingHost, ThreadPlaceholder } from '@/features/thread/ThreadPlacehol
 import { statusText, ThreadHeader, threadHeading } from '@/features/thread/ThreadHeader';
 import { ThreadControls } from '@/features/thread/ThreadControls';
 import { ThreadMessages } from '@/features/thread/ThreadMessages';
+import { useOpenRemoteFileAction } from '@/features/files/useOpenRemoteFileAction';
+import { RemoteFileOpenProvider } from '@/features/files/openRemoteFile';
 import { useAnnouncements } from '@/features/thread/useAnnouncements';
+import { useChatTabs } from '@/features/thread/useChatTabs';
 import { useAttachments } from '@/features/thread/useAttachments';
 import { useIntegrationInstall } from '@/features/thread/useIntegrationInstall';
 import { useReadMarker } from '@/features/thread/useReadMarker';
@@ -32,7 +35,7 @@ import { paletteAgent, useProjectSlashScan, useSlashCommands } from '@/features/
 import { useThreadScroll } from '@/features/thread/useThreadScroll';
 import { lastReplyId } from '@/lib/announce';
 import { chatKey } from '@/lib/chatKey';
-import { agentName, sessionSignature } from '@/lib/herdr/models';
+import { agentName, sessionSignature, type AgentInfo } from '@/lib/herdr/models';
 import { draftKey, useDrafts, visibleDraft } from '@/state/drafts';
 import { paletteSections, pickSlashCommand, type CatalogueCommand } from '@/lib/slashCommands';
 import { isShellDraft } from '@/lib/shellMode';
@@ -47,7 +50,7 @@ import { spacing, threadLayout } from '@/theme/tokens';
  * of a workspace that holds several.
  */
 
-export default function ThreadScreen({ connectionId, workspaceId, paneId, listedSig, title, onBack }: {
+export default function ThreadScreen({ connectionId, workspaceId, paneId, listedSig, title, onBack, onHeaderHeight }: {
   /**
    * The host the chat is on. Absent (a notification, an older link): the
    * selected host.
@@ -60,13 +63,14 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
   listedSig?: string;
   title?: string;
   onBack?: () => void;
+  /** The measured header height, for the persistent terminal layer above the chat. */
+  onHeaderHeight?: (height: number) => void;
 }) {
   const router = useRouter();
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { connection, client, hostLabel, hostGone } = useThreadConnection(connectionId);
   const listRef = useRef<FlashListRef<PlacedItem>>(null);
-
 
   const showSidechain = useSettings((state) => state.showSidechain);
 
@@ -78,7 +82,20 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
   const thread = useThread(db, client, connection?.id ?? '', workspaceId, [], paneId, listedSig);
   /** Where this chat's read marker and draft are kept; the bare workspace id for the workspace chat. */
   const chat = chatKey({ workspaceId, paneId });
+  const polledSig = sessionSignature(thread.agents);
+  /** This chat's terminal tabs (login shells and agent terminals), on a wide screen. */
+  const tabs = useChatTabs({
+    connection,
+    connectionId: connection?.id ?? connectionId ?? '',
+    chat,
+    sessionSig: polledSig ?? (listedSig !== undefined && listedSig !== '' ? listedSig : null),
+  });
   const scroll = useThreadScroll(listRef, thread.historyVersion);
+  const openFile = useOpenRemoteFileAction({
+    tabbed: tabs.filesAvailable,
+    openTab: tabs.openFile,
+    connectionId: connection?.id ?? connectionId ?? '',
+  });
 
   useReadMarker(db, connection?.id, chat, thread.agents);
 
@@ -117,7 +134,7 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
    * outlive this screen so leaving a chat doesn't lose half a prompt (#113).
    */
   const key = draftKey(connection?.id ?? '', chat);
-  const sessionSig = sessionSignature(thread.agents);
+  const sessionSig = polledSig;
   const draft = visibleDraft(useDrafts((state) => state.drafts[key]), sessionSig);
   const saveDraft = useDrafts((state) => state.save);
   const setDraft = (text: string) => saveDraft(key, text, sessionSig);
@@ -192,7 +209,7 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
   const bottomClearance = controlsHeight - keyboardTakes + spacing.lg;
 
   return (
-    <Screen presentation="edge-to-edge">
+    <Screen presentation="edge-to-edge" transparent={tabs.terminalActive}>
       {/*
         The keyboard avoider is the whole conversation area, not just the
         composer.
@@ -239,7 +256,7 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
         // Measure where the avoider really is in the window, not relative to
         // its parent: on iPad the thread is one pane of a split view.
         automaticOffset
-        style={{ flex: 1, width: '100%' }}>
+        style={{ flex: 1, width: '100%', display: tabs.terminalActive ? 'none' : 'flex' }}>
         {/*
           The controls anchor to this wrapper, NOT to the avoider itself.
 
@@ -289,6 +306,7 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
               />
             </View>
           ) : (
+            <RemoteFileOpenProvider value={openFile}>
             <ThreadMessages
               rows={rows}
               listRef={listRef}
@@ -307,6 +325,7 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
               bottomClearance={bottomClearance}
               delegationScope={delegationScope}
             />
+            </RemoteFileOpenProvider>
           )}
 
           {/* Sits just above the composer, so it never covers the newest bubble,
@@ -380,6 +399,7 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
               />
             </ThreadControls>
           )}
+
         </View>
       </KeyboardAvoidingView>
       <ThreadHeader
@@ -390,16 +410,16 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
         statusText={statusText(thread.status, thread.offline, thread.paused)}
         onBack={onBack}
         // Not where no terminal can open (Android): it would lead nowhere.
-        onTerminal={isTerminalAvailable && terminalPane !== undefined && connection !== null ? () => {
-          Keyboard.dismiss();
-          openTerminal({
+        onTerminal={isTerminalAvailable && terminalPane !== undefined && connection !== null
+          ? () => openChatTerminal({
+            tabbed: tabs.available,
+            openAgent: tabs.openAgent,
             connectionId: connection.id,
             paneId: terminalPane,
-            kind: 'agent',
-            terminalId: thread.agents.find((agent) => agent.paneId === terminalPane)?.terminalId ?? '',
-            title: heading,
-          });
-        } : undefined}
+            agents: thread.agents,
+            heading,
+          })
+          : undefined}
         onStop={(hard) => void thread.interrupt(hard)}
         onReload={() => {
           // The reloaded list remounts (its key is the history version) and
@@ -407,7 +427,11 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
           scroll.followEnd(false);
           void thread.reload();
         }}
-        onHeight={setHeaderHeight}>
+        onHeight={(height) => {
+          setHeaderHeight(height);
+          onHeaderHeight?.(height);
+        }}
+        shellTabs={tabs.header}>
         {pictures.attachError !== null && (
           <ErrorBanner message={pictures.attachError} onDismiss={pictures.dismissAttachError} />
         )}
@@ -424,4 +448,33 @@ export default function ThreadScreen({ connectionId, workspaceId, paneId, listed
       </ThreadHeader>
     </Screen>
   );
+}
+
+
+/**
+ * The header's Terminal control: on a wide screen the agent's terminal opens
+ * as (or brings forward) a tab beside the chat's shells; on a phone it opens
+ * the terminal screen, as it always has.
+ */
+function openChatTerminal({ tabbed, openAgent, connectionId, paneId, agents, heading }: {
+  tabbed: boolean;
+  openAgent: (agent: { paneId: string; terminalId: string | null; label: string }) => void;
+  connectionId: string;
+  paneId: string;
+  agents: readonly AgentInfo[];
+  heading: string;
+}) {
+  Keyboard.dismiss();
+  const info = agents.find((candidate) => candidate.paneId === paneId);
+  if (tabbed) {
+    openAgent({ paneId, terminalId: info?.terminalId ?? null, label: agentName(info?.agent ?? null) });
+    return;
+  }
+  openTerminal({
+    connectionId,
+    paneId,
+    kind: 'agent',
+    terminalId: info?.terminalId ?? '',
+    title: heading,
+  });
 }

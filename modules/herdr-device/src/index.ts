@@ -3,7 +3,13 @@ import { Platform } from 'react-native';
 
 // iOS only, and only in a build that contains the module. Elsewhere (Jest,
 // Android, an older dev client) there is no model, and nothing unfolds.
-const Native = Platform.OS === 'ios' ? requireOptionalNativeModule<{ modelId: string }>('HerdrDevice') : null;
+const Native = Platform.OS === 'ios' ? requireOptionalNativeModule<{
+  modelId: string;
+  iOSAppOnMac: boolean;
+  setWindowTitle(title: string | null): Promise<void>;
+}>('HerdrDevice') : null;
+
+export const macWindow = Native?.iOSAppOnMac ? Native : null;
 
 /** The hardware model identifier (`iPhone19,4`), the simulated one on a simulator; null without the module. */
 export function deviceModelId(): string | null {

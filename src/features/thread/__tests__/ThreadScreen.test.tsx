@@ -1,12 +1,16 @@
 import { fireEvent, render, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { View as MockView, type ViewProps } from 'react-native';
+import { Dimensions, Platform, View as MockView, type ViewProps } from 'react-native';
 
 import type { AgentsPane } from '@/lib/transcript/agentsPane';
-import { threadGutter } from '@/theme/tokens';
+import { tabKey } from '@/lib/shellTabs';
+import { tabsEntryKey, useChatTabs } from '@/state/chatTabs';
+import { spacing, threadGutter } from '@/theme/tokens';
 import ThreadScreen from '../ThreadScreen';
 
 const mockReload = jest.fn(() => Promise.resolve());
+const mockLoadOlder = jest.fn(async () => {});
+let mockOnlyTools = false;
 const mockClearError = jest.fn();
 const mockList = jest.fn((props: {
   data: unknown[];
@@ -85,6 +89,10 @@ jest.mock('@/features/thread/useThread', () => ({
   }),
 }));
 
+beforeEach(() => {
+  useChatTabs.getState().reset();
+});
+
 it('offers a manual page when only a folded tool row remains and there is no room to scroll', async () => {
   mockLoading = false;
   mockOnlyTools = true;
@@ -131,11 +139,15 @@ it('extends header material to the window edge, insets only controls, and reserv
   expect(onBack).toHaveBeenCalledTimes(1);
   mockLoading = false;
   await screen.rerender(<ThreadScreen workspaceId="w1" title="A long conversation title" />);
+  // The header's room is the content's own padding: a `ListHeaderComponent`
+  // was the list's first-item offset, and with `startRenderingFromBottom` a
+  // mounting list reserved the viewport above its rows, opening on a blank
+  // page (#4).
   expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({
-    ListHeaderComponentStyle: { height: 140 },
+    contentContainerStyle: expect.objectContaining({ paddingTop: 140 + spacing.sm }),
     scrollIndicatorInsets: { top: 140 },
   }));
-  // The mock renders only a data row, not ListHeaderComponent: this label must
+  // The mock renders only a data row, not the header's padding: this label must
   // follow the first bubble when short histories are bottom-aligned.
   expect(screen.getByText('Beginning of conversation')).toBeOnTheScreen();
   expect(screen.queryByTestId('thread-back')).toBeNull();
@@ -512,5 +524,166 @@ it('shows the agents bar in the controls while the pane is there, and none witho
     await screen.unmount();
   } finally {
     mockAgentsPane = null;
+  }
+});
+
+// A wide screen carries login shells as tabs in the chat's own page, kept in
+// the shared store so switching chats or terminals does not lose them.
+it('opens a login shell as a tab beside the chat, switches to Chat, and closes it', async () => {
+  const wasPad = Platform.OS === 'ios' ? Platform.isPad : false;
+  Object.defineProperty(Platform, 'isPad', { value: true, configurable: true });
+  mockHostConnection = { id: 'srv-1', name: 'Gimel', host: 'gimel', port: 22, username: 'k', authKind: 'privateKey', herdrPath: 'herdr', sessionName: '' };
+  mockAgents = [];
+  try {
+    const screen = await render(<ThreadScreen workspaceId="w1" title="Release notes" />);
+    await fireEvent.press(screen.getByTestId('thread-shell-new'));
+    expect(screen.getByTestId('shell-tab-1')).toHaveTextContent('shell');
+    // The new tab is the one on screen.
+    expect(screen.getByTestId('shell-tab-1')).toHaveProp('accessibilityState', { selected: true });
+    await fireEvent.press(screen.getByTestId('shell-tab-chat'));
+    expect(screen.getByTestId('shell-tab-chat')).toHaveProp('accessibilityState', { selected: true });
+    // Still in the store while Chat is on screen: its pane stays mounted in the layer.
+    expect(useChatTabs.getState().entries[tabsEntryKey('srv-1', 'w1')]?.tabs).toEqual([{ kind: 'shell', id: 1 }]);
+    await fireEvent.press(screen.getByTestId('shell-tab-1'));
+    await fireEvent.press(screen.getByTestId('shell-tab-1-close'));
+    expect(screen.queryByTestId('shell-tab-1')).toBeNull();
+    expect(useChatTabs.getState().entries[tabsEntryKey('srv-1', 'w1')]).toBeUndefined();
+    await screen.unmount();
+  } finally {
+    Object.defineProperty(Platform, 'isPad', { value: wasPad, configurable: true });
+    mockHostConnection = null;
+  }
+});
+
+// Switching to another chat remounts the thread (keyed by chat) and back;
+// the strip lives in the shared store, so the shell tab is still there.
+it('keeps a chat\'s tabs when its screen is rebuilt after visiting another chat', async () => {
+  const wasPad = Platform.OS === 'ios' ? Platform.isPad : false;
+  Object.defineProperty(Platform, 'isPad', { value: true, configurable: true });
+  mockHostConnection = { id: 'srv-1', name: 'Gimel', host: 'gimel', port: 22, username: 'k', authKind: 'privateKey', herdrPath: 'herdr', sessionName: '' };
+  mockAgents = [];
+  try {
+    const first = await render(<ThreadScreen connectionId="srv-1" workspaceId="w1" title="Release notes" />);
+    await fireEvent.press(first.getByTestId('thread-shell-new'));
+    await first.unmount();
+
+    const other = await render(<ThreadScreen connectionId="srv-1" workspaceId="w2" title="Other" />);
+    expect(other.queryByTestId('shell-tab-1')).toBeNull();
+    await other.unmount();
+
+    const back = await render(<ThreadScreen connectionId="srv-1" workspaceId="w1" title="Release notes" />);
+    expect(back.getByTestId('shell-tab-1')).toBeOnTheScreen();
+    expect(back.getByTestId('shell-tab-1')).toHaveProp('accessibilityState', { selected: true });
+    await back.unmount();
+  } finally {
+    Object.defineProperty(Platform, 'isPad', { value: wasPad, configurable: true });
+    mockHostConnection = null;
+  }
+});
+
+// The agent terminal opens as another tab beside the shells (not a screen
+// that replaces the chat), and pressing the terminal button again brings the
+// one already open forward instead of connecting twice.
+it('opens the agent as a tab on a wide screen, reuses it, and keeps the shells beside it', async () => {
+  const wasPad = Platform.OS === 'ios' ? Platform.isPad : false;
+  Object.defineProperty(Platform, 'isPad', { value: true, configurable: true });
+  mockHostConnection = { id: 'srv-1', name: 'Gimel', host: 'gimel', port: 22, username: 'k', authKind: 'privateKey', herdrPath: 'herdr', sessionName: '' };
+  mockAgents = [{ agent: 'claude', paneId: 'w6:p1', terminalId: 'term_w6_p1', agentSession: null, focused: true }];
+  mockOpenTerminal.mockClear();
+  try {
+    const screen = await render(<ThreadScreen connectionId="srv-1" workspaceId="w6" title="api" />);
+    await fireEvent.press(screen.getByTestId('thread-terminal'));
+    expect(mockOpenTerminal).not.toHaveBeenCalled();
+    expect(screen.getByTestId('agent-tab-w6-p1')).toHaveTextContent('Claude');
+    expect(screen.getByTestId('agent-tab-w6-p1')).toHaveProp('accessibilityState', { selected: true });
+    // The terminal layer sits behind the chat screen: its background and touch
+    // target step aside while a terminal tab is on screen.
+    expect(screen.getByTestId('screen-content').props.pointerEvents).toBe('box-none');
+    // The terminal button stays available inside the terminal tab.
+    expect(screen.getByTestId('thread-terminal')).not.toHaveProp('accessibilityState', { disabled: true });
+    await fireEvent.press(screen.getByTestId('thread-shell-new'));
+    expect(screen.getByTestId('shell-tab-1')).toHaveProp('accessibilityState', { selected: true });
+    expect(screen.getByTestId('screen-content').props.pointerEvents).toBe('box-none');
+    expect(screen.getByTestId('agent-tab-w6-p1')).toBeOnTheScreen();
+    // The shell is on screen, and the still-enabled button brings the agent back.
+    await fireEvent.press(screen.getByTestId('thread-terminal'));
+    expect(screen.getByTestId('agent-tab-w6-p1')).toHaveProp('accessibilityState', { selected: true });
+    expect(screen.getAllByTestId('agent-tab-w6-p1')).toHaveLength(1);
+    expect(useChatTabs.getState().entries[tabsEntryKey('srv-1', 'w6')]?.tabs.map(tabKey)).toEqual(['agent:w6:p1', 'shell:1']);
+    // Closing the active agent falls back to the tab before it (the shell).
+    await fireEvent.press(screen.getByTestId('agent-tab-w6-p1-close'));
+    expect(screen.queryByTestId('agent-tab-w6-p1')).toBeNull();
+    expect(screen.getByTestId('shell-tab-1')).toHaveProp('accessibilityState', { selected: true });
+    await fireEvent.press(screen.getByTestId('shell-tab-chat'));
+    expect(screen.getByTestId('screen-content').props.pointerEvents).toBe('auto');
+    await screen.unmount();
+  } finally {
+    Object.defineProperty(Platform, 'isPad', { value: wasPad, configurable: true });
+    mockHostConnection = null;
+    mockAgents = [];
+  }
+});
+
+// A reused workspace slot (another session) is another chat: the strip from
+// the previous conversation is dropped instead of carried over.
+it('drops the saved tabs when the chat\'s session changes', async () => {
+  const wasPad = Platform.OS === 'ios' ? Platform.isPad : false;
+  Object.defineProperty(Platform, 'isPad', { value: true, configurable: true });
+  mockHostConnection = { id: 'srv-1', name: 'Gimel', host: 'gimel', port: 22, username: 'k', authKind: 'privateKey', herdrPath: 'herdr', sessionName: '' };
+  mockAgents = [];
+  try {
+    useChatTabs.getState().hydrate([{
+      connectionId: 'srv-1', chat: 'w1', sessionSig: 'old-session', tabs: [{ kind: 'shell', id: 1 }], active: 'shell:1',
+    }]);
+    const screen = await render(<ThreadScreen workspaceId="w1" title="Release notes" listedSig="old-session" />);
+    expect(screen.getByTestId('shell-tab-1')).toBeOnTheScreen();
+    await screen.rerender(<ThreadScreen workspaceId="w1" title="Release notes" listedSig="new-session" />);
+    expect(screen.queryByTestId('shell-tab-1')).toBeNull();
+    expect(useChatTabs.getState().entries[tabsEntryKey('srv-1', 'w1')]).toBeUndefined();
+    await screen.unmount();
+  } finally {
+    Object.defineProperty(Platform, 'isPad', { value: wasPad, configurable: true });
+    mockHostConnection = null;
+  }
+});
+
+it('offers no shell tabs on a phone, where a shell is a screen of its own', async () => {
+  mockHostConnection = { id: 'srv-1', name: 'Gimel', host: 'gimel', port: 22, username: 'k', authKind: 'privateKey', herdrPath: 'herdr', sessionName: '' };
+  try {
+    const screen = await render(<ThreadScreen workspaceId="w1" title="Release notes" />);
+    expect(screen.queryByTestId('thread-shell-new')).toBeNull();
+    await screen.unmount();
+  } finally {
+    mockHostConnection = null;
+  }
+});
+
+// An Android tablet is the same class of screen as an iPad for the split
+// layout, so it carries the same shell tabs: the gate is the wide-screen rule
+// (`isSplitDeviceClass`), never the platform.
+it('offers shell tabs on an Android tablet, and none on an Android phone', async () => {
+  const wasOS = Platform.OS;
+  const originalGet = Dimensions.get;
+  Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+  mockHostConnection = { id: 'srv-1', name: 'Gimel', host: 'gimel', port: 22, username: 'k', authKind: 'privateKey', herdrPath: 'herdr', sessionName: '' };
+  try {
+    // Android's tablet cut (`sw600dp`), on the window's shorter side.
+    Dimensions.get = ((name: 'window' | 'screen') => (name === 'window'
+      ? { width: 1280, height: 800, scale: 1, fontScale: 1 }
+      : originalGet.call(Dimensions, name))) as typeof Dimensions.get;
+    const tablet = await render(<ThreadScreen workspaceId="w1" title="Release notes" />);
+    expect(tablet.getByTestId('thread-shell-new')).toBeTruthy();
+    await tablet.unmount();
+
+    Dimensions.get = ((name: 'window' | 'screen') => (name === 'window'
+      ? { width: 800, height: 360, scale: 1, fontScale: 1 }
+      : originalGet.call(Dimensions, name))) as typeof Dimensions.get;
+    const phone = await render(<ThreadScreen workspaceId="w1" title="Release notes" />);
+    expect(phone.queryByTestId('thread-shell-new')).toBeNull();
+    await phone.unmount();
+  } finally {
+    Object.defineProperty(Platform, 'OS', { value: wasOS, configurable: true });
+    Dimensions.get = originalGet;
+    mockHostConnection = null;
   }
 });

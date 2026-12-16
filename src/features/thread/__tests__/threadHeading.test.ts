@@ -1,5 +1,6 @@
 import { fitParts, statusText, threadHeading } from '../ThreadHeader';
 
+jest.mock('expo-router', () => ({ useFocusEffect: jest.fn() }));
 jest.mock('react-native-worklets', () => jest.requireActual('react-native-worklets/src/mock'));
 jest.mock('react-native-reanimated', () => jest.requireActual('react-native-reanimated/mock'));
 jest.mock('@/theme/ThemeProvider', () => ({ useTheme: () => ({ colors: {} }) }));

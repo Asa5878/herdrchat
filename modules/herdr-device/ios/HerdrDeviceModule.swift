@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import UIKit
 
 /// The hardware model identifier, such as `iPhone19,4` for the iPhone Duo.
 ///
@@ -11,6 +12,13 @@ public class HerdrDeviceModule: Module {
     Name("HerdrDevice")
 
     Constant("modelId") { HerdrDeviceModule.modelId }
+    Constant("iOSAppOnMac") { ProcessInfo.processInfo.isiOSAppOnMac }
+
+    // Designed for iPad has a system title, but no Catalyst toolbar slots.
+    AsyncFunction("setWindowTitle") { (title: String?) in
+      guard ProcessInfo.processInfo.isiOSAppOnMac else { return }
+      SceneGeometry.windowScene()?.title = title
+    }.runOnQueue(.main)
   }
 
   static let modelId: String = {

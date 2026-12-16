@@ -60,6 +60,13 @@ export const size = {
   splitSidebarWidth: 320,
   splitSidebarCompactWidth: 280,
   splitSidebarFullFrom: 768,
+  /**
+   * The detail pane width from which the thread header puts its status line
+   * beside the title instead of under it. Narrower split windows keep the
+   * stacked header: below this the title and status line leave each other
+   * barely a few characters.
+   */
+  threadHeaderInlineFrom: 480,
   /** The presence avatar on a chat row. Its ring adds 4pt on each side. */
   avatar: 52,
   /** Compact provider badge in the grouped chat cards, and the glyph in it. */

@@ -39,6 +39,21 @@ appId: dev.herdr.HerdrChat
       text: 'notes · .*'
     timeout: 10000
 - assertVisible: .*high effort.*
+# The list opens on the end of a long conversation with its rows drawn, not a
+# blank page that needs a drag to fill in (FlashList's bottom-start render at
+# an unmeasured viewport). An older prompt is on screen without scrolling.
+- assertVisible:
+    id: bubble-d2-1
+# A long press still copies, and now also opens the message as one selectable
+# run: the thread's own paragraphs are separate text views a selection cannot
+# cross.
+- longPressOn:
+    id: bubble-d2-2
+- tapOn: Select text
+- assertVisible:
+    id: select-text-body
+- tapOn:
+    id: select-text-close
 # On a wide tablet the header and composer should line up with the wider thread.
 - runFlow:
     when:
@@ -55,8 +70,131 @@ appId: dev.herdr.HerdrChat
           id: sidebar-tab-chats
       - assertVisible:
           id: bubble-d2-2
+      # A real iPad keeps its own title when the sidebar returns.
+      - assertVisible:
+          id: thread-title
+          text: Release notes summary
+      # A wide detail pane puts the status line beside the title.
+      - assertVisible:
+          id: thread-heading-inline
+      - assertVisible:
+          id: thread-terminal
+      - assertVisible:
+          id: thread-reload
       - assertVisible:
           id: composer-input
+      # A login shell opens as a tab in the chat's own page, and Chat takes the
+      # reader back without hanging it up.
+      - tapOn:
+          id: thread-shell-new
+      - extendedWaitUntil:
+          visible:
+            id: shell-terminal-1
+          timeout: 15000
+      - assertVisible:
+          id: shell-tab-1
+      - assertVisible:
+          id: thread-tabs-row
+      - takeScreenshot: thread-shell-${APPEARANCE}
+      # The agent's terminal opens as another tab beside the shell (Demo w2's
+      # pane w2:p1), even while the shell is on screen; the shell tab stays.
+      - tapOn:
+          id: thread-terminal
+      - extendedWaitUntil:
+          visible:
+            id: agent-terminal-w2-p1
+          timeout: 15000
+      - assertVisible:
+          id: agent-tab-w2-p1
+      - assertVisible:
+          id: shell-tab-1
+      - takeScreenshot: thread-terminal-tab-${APPEARANCE}
+      # Back to the shell, then Chat: the conversation returns with both tabs.
+      - tapOn:
+          id: shell-tab-1
+      - extendedWaitUntil:
+          visible:
+            id: shell-terminal-1
+          timeout: 10000
+      - tapOn:
+          id: shell-tab-chat
+      - assertVisible:
+          id: composer-input
+      - assertVisible:
+          id: agent-tab-w2-p1
+      # The terminal icon brings the agent's existing tab forward.
+      - tapOn:
+          id: thread-terminal
+      - extendedWaitUntil:
+          visible:
+            id: agent-terminal-w2-p1
+          timeout: 10000
+      - tapOn:
+          id: agent-tab-w2-p1-close
+      - assertNotVisible:
+          id: agent-tab-w2-p1
+      - tapOn:
+          id: shell-tab-1-close
+      - assertNotVisible:
+          id: shell-tab-1
+      # With no terminal or file tabs, the tab row disappears and the header
+      # keeps only the title row.
+      - assertNotVisible:
+          id: thread-tabs-row
+      # A path in a reply opens its file from the computer as a tab of its own
+      # (Demo w2 names /home/demo/notes/handoff.md). The bubble is one
+      # accessibility element, so the flow reaches it through the long-press
+      # sheet, which is how VoiceOver reaches it too.
+      - scrollUntilVisible:
+          element:
+            id: bubble-d2-3
+          direction: UP
+      - longPressOn:
+          id: bubble-d2-3
+      - extendedWaitUntil:
+          visible: Open handoff.md
+          timeout: 5000
+      - tapOn: Open handoff.md
+      - extendedWaitUntil:
+          visible:
+            id: file-tab-handoff-md
+          timeout: 15000
+      - extendedWaitUntil:
+          visible:
+            id: remote-file-text-body
+          timeout: 15000
+      - takeScreenshot: thread-file-tab-${APPEARANCE}
+      # A picture another device sent has no copy here: the same sheet fetches
+      # it from the host and opens it beside the chat.
+      - tapOn:
+          id: shell-tab-chat
+      - scrollUntilVisible:
+          element:
+            id: bubble-d2-4
+          direction: UP
+      - longPressOn:
+          id: bubble-d2-4
+      - extendedWaitUntil:
+          visible: Open screenshot.png
+          timeout: 5000
+      - tapOn: Open screenshot.png
+      - extendedWaitUntil:
+          visible:
+            id: file-pane-screenshot-png
+          timeout: 15000
+      - extendedWaitUntil:
+          visible:
+            id: remote-file-picture
+          timeout: 15000
+      - takeScreenshot: thread-file-picture-${APPEARANCE}
+      - tapOn:
+          id: file-tab-screenshot-png-close
+      - assertNotVisible:
+          id: file-tab-screenshot-png
+      - tapOn:
+          id: file-tab-handoff-md-close
+      - assertNotVisible:
+          id: file-tab-handoff-md
       - takeScreenshot: thread-wide-${APPEARANCE}
       - setOrientation: PORTRAIT
       - waitForAnimationToEnd

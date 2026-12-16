@@ -1,12 +1,17 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { macWindow } from '../../../modules/herdr-device/src';
+import { useSplitSidebar } from '@/components/AdaptiveColumns';
 import { TypingDots } from '@/components/Activity';
 import { EdgeFade, Glass } from '@/components/Glass';
 import { Icon } from '@/components/Icon';
 import { haptics } from '@/components/haptics';
 import { Text } from '@/components/Text';
+import { NewShellIcon, ShellTabs, type ShellTabsProps } from '@/features/thread/ShellTabs';
+import { CHAT_TAB } from '@/lib/shellTabs';
 import { StopButton } from '@/features/thread/StopButton';
 import type { ThreadState } from '@/features/thread/useThread';
 import { chatTitle, sameName } from '@/lib/chatTitle';
@@ -25,7 +30,7 @@ import { glass, minTouchTarget, radius, size, spacing, threadGutter } from '@/th
  * controls take insets.
  */
 export function ThreadHeader({
-  heading, parts, status, dimmed, statusText, onBack, onTerminal, onStop, onReload, onHeight, children,
+  heading, parts, status, dimmed, statusText, onBack, onTerminal, onStop, onReload, onHeight, shellTabs, children,
 }: {
   heading: string;
   /** The line under the title, most telling first (`threadHeading`). */
@@ -40,10 +45,27 @@ export function ThreadHeader({
   onStop: (hard: boolean) => void;
   onReload: () => void;
   onHeight: (height: number) => void;
+  /**
+   * The chat's terminal tabs (login shells and agent terminals), on a wide
+   * screen: absent on a phone, where a terminal is a screen of its own.
+   */
+  shellTabs?: ShellTabsProps;
   children?: ReactNode;
 }) {
+  /** A terminal tab is on screen: stop/reload act on the chat alone. */
+  const inTerminal = shellTabs !== undefined && shellTabs.active !== CHAT_TAB;
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const sidebar = useSplitSidebar();
+  /** A wide split pane with room for the title and its status line on one row. */
+  const inline = !macWindow && sidebar !== null && windowWidth - sidebar >= size.threadHeaderInlineFrom;
+  const hasTabs = shellTabs !== undefined && shellTabs.tabs.length > 0;
+  useFocusEffect(useCallback(() => {
+    const scene = macWindow;
+    if (!scene) return;
+    void scene.setWindowTitle(heading);
+    return () => { void scene.setWindowTitle(null); };
+  }, [heading]));
   /** The line's width, once laid out; until then every part shows. */
   const [lineWidth, setLineWidth] = useState<number | null>(null);
   const tone = status === 'blocked' ? 'attention' : 'secondary';
@@ -55,19 +77,20 @@ export function ThreadHeader({
       pointerEvents="box-none"
       onLayout={(event) => onHeight(event.nativeEvent.layout.height)}
       style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
-      {/* No bar: the conversation scrolls up under the controls and blurs
-          into the page (EdgeFade), the way a document's top edge does. The
-          extra room below the controls is the fade's own tail. */}
-      <View testID="thread-header" style={{ paddingBottom: glass.edgeTail }}>
-        <EdgeFade />
-        <SafeAreaView testID="thread-header-safe-area" edges={['top', 'left', 'right']}>
+      {/* On Mac the system draws the chat title. Dock the remaining controls
+          directly below it, without the floating header's extra fade space. */}
+      <View testID="thread-header" style={macWindow
+        ? { backgroundColor: colors.systemBackground, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator }
+        : { paddingBottom: glass.edgeTail }}>
+        {!macWindow && <EdgeFade />}
+        <SafeAreaView testID="thread-header-safe-area" edges={macWindow ? ['left', 'right'] : ['top', 'left', 'right']}>
           <View testID="thread-header-column" style={{ width: '100%' }}>
             <View style={{
               flexDirection: 'row',
               alignItems: 'center',
-              gap: spacing.md,
+              gap: macWindow ? spacing.sm : spacing.md,
               paddingHorizontal: threadGutter,
-              paddingVertical: spacing.sm,
+              paddingVertical: macWindow ? 0 : spacing.sm,
             }}>
               {onBack !== undefined && (
                 <Glass interactive style={{ borderRadius: radius.full, overflow: 'hidden' }}>
@@ -81,14 +104,27 @@ export function ThreadHeader({
                   </Pressable>
                 </Glass>
               )}
-              <View style={{ flex: 1, minWidth: 0, gap: spacing.xxs }}>
-                <Text testID="thread-title" variant="headline" numberOfLines={1}>
-                  {heading}
-                </Text>
+              <View
+                testID={inline ? 'thread-heading-inline' : undefined}
+                style={inline
+                  ? { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md }
+                  : { flex: 1, minWidth: 0, gap: spacing.xxs }}>
+                {!macWindow && (
+                  <Text
+                    testID="thread-title"
+                    variant="headline"
+                    numberOfLines={1}
+                    style={inline ? { maxWidth: '50%' } : undefined}>
+                    {heading}
+                  </Text>
+                )}
                 <View
                   testID="thread-line"
                   onLayout={(event) => setLineWidth(event.nativeEvent.layout.width)}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                  style={[
+                    { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+                    inline && { flex: 1, minWidth: 0 },
+                  ]}>
                   <View style={{ width: size.statusDot, height: size.statusDot, borderRadius: radius.full, backgroundColor: dimmed ? colors.secondaryLabel : statusColor(status, colors) }} />
                   {subtitle.length > 0 && (
                     // The whole line for VoiceOver: the parts left out for width
@@ -108,10 +144,39 @@ export function ThreadHeader({
                     {subtitle.length > 0 ? `· ${statusText}` : statusText}
                   </Text>
                   {status === 'working' && <TypingDots size={3.5} />}
+                  {!inline && shellTabs !== undefined && shellTabs.tabs.length > 0 && (
+                    <ShellTabs
+                      tabs={shellTabs.tabs}
+                      active={shellTabs.active}
+                      onSelect={shellTabs.onSelect}
+                      onClose={shellTabs.onClose}
+                    />
+                  )}
                 </View>
               </View>
+              {/* A login shell on this chat's computer, in the chat's own
+                  page: a tab, not a screen it navigates to. */}
+              {shellTabs !== undefined && (
+                <Glass interactive style={{ borderRadius: radius.full, overflow: 'hidden' }}>
+                  <Pressable
+                    onPress={() => {
+                      haptics.light();
+                      shellTabs.onNew();
+                    }}
+                    disabled={!shellTabs.canAdd}
+                    accessibilityRole="button"
+                    accessibilityLabel="New shell"
+                    accessibilityState={{ disabled: !shellTabs.canAdd }}
+                    testID="thread-shell-new"
+                    style={{ width: minTouchTarget, height: minTouchTarget, alignItems: 'center', justifyContent: 'center', opacity: shellTabs.canAdd ? 1 : 0.35 }}>
+                    <NewShellIcon tint={colors.label} />
+                  </Pressable>
+                </Glass>
+              )}
               {/* The agent's own screen, for what the chat cannot show:
-                  a panel it does not know, a login prompt, a TUI. */}
+                  a panel it does not know, a login prompt, a TUI. On a wide
+                  screen this opens or brings forward its terminal tab, as the
+                  shells beside it do, even while another terminal is on screen. */}
               {onTerminal !== undefined && (
                 <Glass interactive style={{ borderRadius: radius.full, overflow: 'hidden' }}>
                   <Pressable
@@ -127,24 +192,42 @@ export function ThreadHeader({
                   </Pressable>
                 </Glass>
               )}
-              <Glass interactive style={{ borderRadius: radius.full, overflow: 'hidden' }}>
-                {status === 'working' ? (
-                  <StopButton onStop={onStop} />
-                ) : (
-                  <Pressable
-                    onPress={() => {
-                      haptics.light();
-                      onReload();
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Reload this conversation"
-                    testID="thread-reload"
-                    style={{ width: minTouchTarget, height: minTouchTarget, alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon name="arrow.clockwise" size={size.headerGlyph} tintColor={colors.label} fallback={<Text>↻</Text>} />
-                  </Pressable>
-                )}
-              </Glass>
+              <View pointerEvents={inTerminal ? 'none' : 'auto'} style={{ opacity: inTerminal ? 0.35 : 1 }}>
+                <Glass interactive style={{ borderRadius: radius.full, overflow: 'hidden' }}>
+                  {status === 'working' ? (
+                    <StopButton onStop={onStop} />
+                  ) : (
+                    <Pressable
+                      onPress={() => {
+                        haptics.light();
+                        onReload();
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Reload this conversation"
+                      accessibilityState={{ disabled: inTerminal }}
+                      testID="thread-reload"
+                      style={{ width: minTouchTarget, height: minTouchTarget, alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="arrow.clockwise" size={size.headerGlyph} tintColor={colors.label} fallback={<Text>↻</Text>} />
+                    </Pressable>
+                  )}
+                </Glass>
+              </View>
             </View>
+            {/*
+              Beside the title the status line leaves no room for the chat's
+              tabs: on a wide pane they get a row of their own, and none at all
+              when there is nothing open to switch to.
+            */}
+            {inline && hasTabs && shellTabs !== undefined && (
+              <View testID="thread-tabs-row" style={{ flexDirection: 'row', paddingHorizontal: threadGutter }}>
+                <ShellTabs
+                  tabs={shellTabs.tabs}
+                  active={shellTabs.active}
+                  onSelect={shellTabs.onSelect}
+                  onClose={shellTabs.onClose}
+                />
+              </View>
+            )}
             {children}
           </View>
         </SafeAreaView>

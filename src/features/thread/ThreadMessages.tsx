@@ -49,7 +49,6 @@ export function ThreadMessages({
     // chat's session folders.
     <DelegationScopeProvider value={delegationScope}>
       <FlashList
-        key={historyVersion}
         testID="thread-messages"
         ref={listRef}
         data={rows}
@@ -60,7 +59,15 @@ export function ThreadMessages({
         contentContainerStyle={{
           paddingLeft: threadGutter + insets.left,
           paddingRight: threadGutter + insets.right,
-          paddingTop: spacing.sm,
+          /*
+            The header's room is the content's own padding, not a
+            `ListHeaderComponent`. FlashList measures that header as the
+            list's first-item offset, and with `startRenderingFromBottom` a
+            mounting list then reserved the whole viewport above the rows it
+            had rendered: the thread opened on its last lines with a blank
+            page above them, filled only once the reader dragged (#4).
+          */
+          paddingTop: headerHeight + spacing.sm,
         }}
         scrollIndicatorInsets={{ top: headerHeight }}
         /*
@@ -104,9 +111,6 @@ export function ThreadMessages({
           historyInteraction.current = historyVersion;
           if (scroll.nearTop()) void loadOlder();
         }}
-        // A measured spacer keeps the first message clear of the overlay.
-        ListHeaderComponent={<View />}
-        ListHeaderComponentStyle={{ height: headerHeight }}
         scrollEventThrottle={64}
         renderItem={({ item: placed, index }) => {
           const { item } = placed;

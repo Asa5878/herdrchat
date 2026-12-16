@@ -118,14 +118,18 @@ export default function SubagentScreen({
         ) : (
           <DelegationScopeProvider value={scope}>
             <FlashList
-              key={transcript.historyVersion}
               testID="subagent-messages"
               ref={listRef}
               data={rows}
               keyExtractor={(row) => row.item.key}
               getItemType={(row) => row.item.kind}
               // Edge-to-edge: the sides are this list's to clear (an iPhone Duo's side strip).
-              contentContainerStyle={{ paddingLeft: screenPadding + insets.left, paddingRight: screenPadding + insets.right, paddingTop: spacing.sm }}
+              // The header's room is the content's padding, as the thread's (see ThreadMessages).
+              contentContainerStyle={{
+                paddingLeft: screenPadding + insets.left,
+                paddingRight: screenPadding + insets.right,
+                paddingTop: headerHeight + spacing.sm,
+              }}
               scrollIndicatorInsets={{ top: headerHeight }}
               // As the thread's: the first frame at the end, and following it
               // after that is `useThreadScroll`'s alone.
@@ -140,8 +144,6 @@ export default function SubagentScreen({
                 historyInteraction.current = transcript.historyVersion;
                 if (scroll.nearTop()) void transcript.loadOlder();
               }}
-              ListHeaderComponent={<View />}
-              ListHeaderComponentStyle={{ height: headerHeight }}
               scrollEventThrottle={64}
               renderItem={({ item: placed, index }) => (
                 <View style={{ paddingTop: placed.startsTurn ? spacing.xl : spacing.sm }}>

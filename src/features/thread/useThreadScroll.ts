@@ -43,10 +43,6 @@ export function useThreadScroll<T>(listRef: RefObject<FlashListRef<T> | null>, r
   const viewportHeight = useRef(0);
   const [awayFromEnd, setAwayFromEnd] = useState(false);
 
-  useEffect(() => {
-    mode.current = 'following';
-  }, [resetKey]);
-
   /**
    * The native scroll view, scrolled directly. FlashList's own `scrollToEnd`
    * finishes in a timer that dereferences its scroll view without a check, and
@@ -77,6 +73,23 @@ export function useThreadScroll<T>(listRef: RefObject<FlashListRef<T> | null>, r
     },
     [scrollToEnd, settle]
   );
+
+  /**
+   * A new window is a new list: the reader follows it again, and it shows its
+   * end at once.
+   *
+   * The list used to be remounted here (`key`), which is what showed the end
+   * first: FlashList's bottom-starting render put the last rows up while the
+   * viewport was still unmeasured, and nothing rendered the rows above them
+   * until the reader dragged — a blank screen with its newest lines at the
+   * bottom (#4). The list now stays mounted and is scrolled instead; the rule
+   * that only this hook moves it still holds.
+   */
+  useEffect(() => {
+    if (resetKey === 0) return;
+    mode.current = 'following';
+    scrollToEnd(false);
+  }, [resetKey, scrollToEnd]);
 
   const measure = (event: ScrollEventArgs) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
