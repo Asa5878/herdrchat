@@ -1,14 +1,5 @@
-import { useEffect } from 'react';
-import { View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import { useEffect, useState } from 'react';
+import { Animated, Easing, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
@@ -28,24 +19,24 @@ import { motion, screenPadding, spacing } from '@/theme/tokens';
  */
 export function SwipeHint() {
   const { colors } = useTheme();
-  const drift = useSharedValue(0);
+  const [drift] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    // `.set()`, not `.value` — the React Compiler is on and flags direct
-    // mutation of a shared value.
-    drift.set(
-      withRepeat(
-        withSequence(
-          withDelay(motion.swipeHint.rest, withTiming(-6, { duration: motion.swipeHint.out, easing: Easing.out(Easing.quad) })),
-          withTiming(0, { duration: motion.swipeHint.back, easing: Easing.in(Easing.quad) })
-        ),
-        -1,
-        false
-      )
+    const nudge = Animated.loop(
+      Animated.sequence([
+        Animated.timing(drift, {
+          toValue: -6,
+          duration: motion.swipeHint.out,
+          delay: motion.swipeHint.rest,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(drift, { toValue: 0, duration: motion.swipeHint.back, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+      ])
     );
+    nudge.start();
+    return () => nudge.stop();
   }, [drift]);
-
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: drift.get() }] }));
 
   return (
     <View
@@ -60,7 +51,7 @@ export function SwipeHint() {
       <Text variant="caption" color="secondary">
         Swipe a chat either way to pin, mute, rename or close it
       </Text>
-      <Animated.View style={style}>
+      <Animated.View style={{ transform: [{ translateX: drift }] }}>
         <Icon
           name="chevron.left"
           size={11}

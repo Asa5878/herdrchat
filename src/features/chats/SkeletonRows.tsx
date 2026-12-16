@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import { Animated, Easing, View } from 'react-native';
 
 import { TypingDots } from '@/components/Activity';
 import { Text } from '@/components/Text';
@@ -52,30 +51,32 @@ export function SkeletonRows({ host }: { host: { name: string; host: string } })
 
 function SkeletonRow({ index }: { index: number }) {
   const { colors, reduceMotion } = useTheme();
-  const opacity = useSharedValue(1);
+  const [opacity] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     if (reduceMotion) {
-      cancelAnimation(opacity);
-      opacity.set(1);
+      opacity.stopAnimation();
+      opacity.setValue(1);
       return;
     }
-    opacity.set(
-      withDelay(
-        index * connecting.skeletonStagger,
-        withRepeat(withTiming(connecting.skeletonDim, { duration: connecting.skeletonCycle / 2, easing: Easing.inOut(Easing.quad) }), -1, true)
-      )
+    const half = connecting.skeletonCycle / 2;
+    const breathe = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: connecting.skeletonDim, duration: half, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: half, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ])
     );
-    return () => cancelAnimation(opacity);
-  }, [opacity, index, reduceMotion]);
-
-  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+    const timer = setTimeout(() => breathe.start(), index * connecting.skeletonStagger);
+    return () => {
+      clearTimeout(timer);
+      breathe.stop();
+    };
+  }, [index, opacity, reduceMotion]);
 
   return (
     <Animated.View
       style={[
-        { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.sm, backgroundColor: colors.chatCard },
-        style,
+        { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.sm, backgroundColor: colors.chatCard, opacity },
       ]}>
       <View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE, borderRadius: radius.sm, backgroundColor: colors.fillSubtle }} />
       <View style={{ flex: 1, gap: spacing.sm }}>

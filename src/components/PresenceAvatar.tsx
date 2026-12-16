@@ -1,13 +1,5 @@
-import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated, {
-  Easing,
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
+import { useEffect, useState } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 
 import { Text } from './Text';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -37,7 +29,7 @@ export function PresenceAvatar({
   size?: number;
 }) {
   const { colors, reduceMotion, avatarPalette } = useTheme();
-  const pulse = useSharedValue(1);
+  const [pulse] = useState(() => new Animated.Value(1));
 
   const ring =
     status === 'working'
@@ -52,23 +44,24 @@ export function PresenceAvatar({
 
   useEffect(() => {
     if (!isWorking || reduceMotion) {
-      cancelAnimation(pulse);
-      pulse.set(1);
+      pulse.stopAnimation();
+      pulse.setValue(1);
       return;
     }
-    // Runs on the UI thread — a working agent can be on screen for minutes, and
-    // a setState loop would be paying the JS bridge the whole time.
-    pulse.set(
-      withRepeat(
-        withTiming(0.35, { duration: motion.presencePulse, easing: Easing.inOut(Easing.quad) }),
-        -1,
-        true
-      )
+    // The native driver animates the layer itself — a working agent can be on
+    // screen for minutes, and a driven-every-frame style would make Fabric
+    // commit the tree the whole time.
+    const breathing = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.35, duration: motion.presencePulse, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: motion.presencePulse, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ])
     );
-    return () => cancelAnimation(pulse);
+    breathing.start();
+    return () => breathing.stop();
   }, [isWorking, reduceMotion, pulse]);
 
-  const ringStyle = useAnimatedStyle(() => ({ opacity: pulse.get() }));
+  const ringStyle = { opacity: pulse };
 
   const outer = size + 8;
 

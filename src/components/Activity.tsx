@@ -1,15 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import Animated, {
-  Easing,
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import { Animated, Easing, View } from 'react-native';
 
 import { Text } from './Text';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -43,37 +33,34 @@ function Dot({
   size: number;
   still: boolean;
 }) {
-  const opacity = useSharedValue(0.35);
+  const [opacity] = useState(() => new Animated.Value(0.35));
 
   useEffect(() => {
     if (still) {
-      cancelAnimation(opacity);
-      opacity.set(0.6);
+      opacity.stopAnimation();
+      opacity.setValue(0.6);
       return;
     }
-    opacity.set(
-      withDelay(
-        index * motion.typingStagger,
-        withRepeat(
-          withSequence(
-            withTiming(1, { duration: motion.typingPulse, easing: Easing.inOut(Easing.quad) }),
-            withTiming(0.35, { duration: motion.typingPulse, easing: Easing.inOut(Easing.quad) })
-          ),
-          -1,
-          false
-        )
-      )
+    // The native driver animates the layer itself; a JS-driven loop made Fabric
+    // commit the shadow tree on every frame while the agent worked.
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 1, duration: motion.typingPulse, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.35, duration: motion.typingPulse, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ])
     );
-    return () => cancelAnimation(opacity);
+    // Stagger the first pass only; after it the dots pulse continuously out of phase.
+    const timer = setTimeout(() => pulse.start(), index * motion.typingStagger);
+    return () => {
+      clearTimeout(timer);
+      pulse.stop();
+    };
   }, [index, still, opacity]);
-
-  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
 
   return (
     <Animated.View
       style={[
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: color },
-        style,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: color, opacity },
       ]}
     />
   );
@@ -89,38 +76,34 @@ function Dot({
  */
 export function WaitingBar({ height = 3 }: { height?: number }) {
   const { colors, reduceMotion } = useTheme();
-  const progress = useSharedValue(0);
+  const [progress] = useState(() => new Animated.Value(0));
   // Measured rather than assumed: the bar is inset inside a thread whose width
   // depends on the device and on Dynamic Type, and the sweep has to travel the
   // real distance or it stalls short of the end.
-  const width = useSharedValue(0);
+  const [measured, setMeasured] = useState(0);
 
   useEffect(() => {
     if (reduceMotion) {
-      cancelAnimation(progress);
-      progress.set(0.5);
+      progress.stopAnimation();
+      progress.setValue(0.5);
       return;
     }
-    progress.set(
-      withRepeat(withTiming(1, { duration: motion.waitingSweep, easing: Easing.inOut(Easing.sin) }), -1, true)
+    const sweep = Animated.loop(
+      Animated.sequence([
+        Animated.timing(progress, { toValue: 1, duration: motion.waitingSweep, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(progress, { toValue: 0, duration: motion.waitingSweep, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
     );
-    return () => cancelAnimation(progress);
+    sweep.start();
+    return () => sweep.stop();
   }, [reduceMotion, progress]);
 
-  const style = useAnimatedStyle(() => {
-    const measured = width.get();
-    const segment = Math.max(48, measured * 0.28);
-    return {
-      width: segment,
-      transform: [{ translateX: (measured - segment) * progress.get() }],
-    };
-  });
+  const segment = Math.max(48, measured * 0.28);
+  const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [0, Math.max(0, measured - segment)] });
 
   return (
     <View
-      onLayout={(event) => {
-        width.set(event.nativeEvent.layout.width);
-      }}
+      onLayout={(event) => setMeasured(event.nativeEvent.layout.width)}
       style={{
         height,
         borderRadius: radius.full,
@@ -130,7 +113,13 @@ export function WaitingBar({ height = 3 }: { height?: number }) {
       accessibilityRole="progressbar"
       accessibilityLabel="Waiting for reply">
       <Animated.View
-        style={[{ height, borderRadius: radius.full, backgroundColor: colors.tint }, style]}
+        style={{
+          height,
+          width: segment,
+          borderRadius: radius.full,
+          backgroundColor: colors.tint,
+          transform: [{ translateX }],
+        }}
       />
     </View>
   );
@@ -189,33 +178,30 @@ export function elapsed(ms: number): string {
 }
 
 function GridDot({ color, delay, still }: { color: string; delay: number; still: boolean }) {
-  const opacity = useSharedValue(1);
+  const [opacity] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (still) {
-      cancelAnimation(opacity);
-      opacity.set(0.6);
+      opacity.stopAnimation();
+      opacity.setValue(0.6);
       return;
     }
     const half = activity.gridCycle / 2;
-    opacity.set(
-      withDelay(
-        delay,
-        withRepeat(
-          withSequence(
-            withTiming(0.12, { duration: half, easing: Easing.inOut(Easing.quad) }),
-            withTiming(1, { duration: half, easing: Easing.inOut(Easing.quad) })
-          ),
-          -1,
-          false
-        )
-      )
+    const breathe = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 0.12, duration: half, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: half, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ])
     );
-    return () => cancelAnimation(opacity);
+    // Stagger the first pass only, as with TypingDots.
+    const timer = setTimeout(() => breathe.start(), delay);
+    return () => {
+      clearTimeout(timer);
+      breathe.stop();
+    };
   }, [delay, still, opacity]);
-  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   return (
     <Animated.View
-      style={[{ width: activity.gridDot, height: activity.gridDot, borderRadius: radius.full, backgroundColor: color }, style]}
+      style={[{ width: activity.gridDot, height: activity.gridDot, borderRadius: radius.full, backgroundColor: color, opacity }]}
     />
   );
 }
