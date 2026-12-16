@@ -1,4 +1,4 @@
-import { isToolOnly, receiptKey, type ChatMessage } from './transcript/message';
+import { imagePaths, isToolOnly, receiptKey, type ChatMessage } from './transcript/message';
 import { continueWindow } from './transcript/window';
 
 /**
@@ -108,6 +108,7 @@ export class ThreadWindow {
       this.claimedReceipts.add(receipt.id);
       this.confirmedEchoes.add(echo.id);
       this.baselines.delete(echo.id);
+      this.adoptPaths(receipt, echo);
       return false;
     });
     const confirmed = before - this.echoes.length;
@@ -136,5 +137,25 @@ export class ThreadWindow {
     const fresh = incoming.filter((message) => !this.seen.has(message.id));
     for (const message of fresh) this.seen.add(message.id);
     return fresh;
+  }
+
+  /**
+   * Give the line that confirmed an echo the echo's picture paths.
+   *
+   * Claude records the picture itself at once and its source in a separate
+   * harness turn (see `imageSourcePath`), so the arrival reaches the screen
+   * with no path and the thumbnail of the message just sent became a "Picture"
+   * label. The echo knows the paths; the whole file read fills them in too.
+   */
+  private adoptPaths(receipt: ChatMessage, echo: ChatMessage): void {
+    const paths = imagePaths(echo);
+    if (paths.length === 0 || imagePaths(receipt).length >= paths.length) return;
+    let next = 0;
+    const segments = receipt.segments.map((segment) =>
+      segment.kind === 'image' && segment.path.length === 0 ? { ...segment, path: paths[next++] ?? '' } : segment
+    );
+    if (next === 0) return;
+    const at = this.arrivals.indexOf(receipt);
+    if (at >= 0) this.arrivals[at] = { ...receipt, segments };
   }
 }

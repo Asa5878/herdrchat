@@ -87,6 +87,9 @@ Claude Code turns that line into `[Image #1]` plus an `[Image: source: …]`
 block; Codex keeps it as typed. `splitImages` must leave exactly what was
 typed, or the echo is never confirmed and the bubble says "Failed to send".
 Matching text alone confirmed a picture-only message with any tool result.
+Newer Claude versions write the source block as a separate `isMeta` turn, so
+`parseTranscript` hands that path to the turn before it; drop the note and
+every sent picture falls back to a "Picture" label.
 
 **A `!` line is a shell exchange, not a message.** Claude records it as two
 user turns back to back, `<bash-input> cmd</bash-input>` then

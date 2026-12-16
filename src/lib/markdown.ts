@@ -1,17 +1,20 @@
+import MarkdownIt from 'markdown-it';
+
 /**
- * Lightweight block-level Markdown parsing for chat bubbles.
+ * What an agent writes, as blocks and inline runs.
  *
- * Handles what Claude actually emits — fenced code, headings, lists, quotes,
- * rules, GFM tables, and inline bold/italic/code/links — and nothing else.
- * Unknown syntax falls through to a paragraph rather than being dropped, which
- * is the right failure for a chat surface: showing the raw characters is always
- * better than showing nothing.
+ * The block grammar is CommonMark plus the GFM extensions markdown-it enables
+ * by default (tables, strikethrough, bare-address links, Setext headings, task
+ * checks as ordinary list text). It used to be hand-written here, and every
+ * construct it did not know — Setext headings, nested lists, `~~strike~~`,
+ * pictures, entities — reached the bubble as raw characters. A real parser is
+ * the one place where borrowing beats owning.
  *
- * This is parsing only, with no React in it, so the fiddly line-based rules are
- * unit-testable. Rendering lives in `src/components/Markdown.tsx`.
- *
- * Behaviour ported from the original SwiftUI implementation (see git
- * history before the Expo rewrite).
+ * The renderer (`src/components/Markdown.tsx`) still lays the blocks out
+ * itself: a styled string cannot put a list, a table or a code block on rows
+ * of its own. Inline runs are re-read from each block's own source text by
+ * `parseInline`, so what the person copies out of a bubble is exactly the
+ * markup the agent wrote.
  */
 
 export type MarkdownBlock =
@@ -27,142 +30,226 @@ export type MarkdownBlock =
 /** A column's alignment from its `:--`, `:-:` or `--:` separator; null is the default. */
 export type TableAlign = 'left' | 'center' | 'right' | null;
 
-export function parseMarkdown(text: string): MarkdownBlock[] {
-  const blocks: MarkdownBlock[] = [];
-  const lines = text.split('\n');
-  let paragraph: string[] = [];
-
-  const flush = () => {
-    if (paragraph.length > 0) {
-      blocks.push({ kind: 'paragraph', text: paragraph.join('\n') });
-      paragraph = [];
-    }
-  };
-
-  let index = 0;
-  while (index < lines.length) {
-    const line = lines[index] ?? '';
-    const trimmed = line.trim();
-
-    const fence = /^(`{3,}|~{3,})(.*)$/.exec(trimmed);
-    if (fence !== null) {
-      flush();
-      // Closed only by the same character, at least as long, and nothing else
-      // on the line (#108). A block opened with four backticks can therefore
-      // show a three-backtick example inside it, and `~~~` fences work.
-      const marker = fence[1] ?? '```';
-      const closing = new RegExp(`^${marker[0] === '~' ? '~' : '`'}{${marker.length},}\\s*$`);
-      const language = (fence[2] ?? '').trim();
-      const code: string[] = [];
-      index += 1;
-      while (index < lines.length && !closing.test((lines[index] ?? '').trim())) {
-        code.push(lines[index] ?? '');
-        index += 1;
-      }
-      index += 1; // skip the closing fence
-      blocks.push({
-        kind: 'code',
-        language: language.length === 0 ? null : language,
-        content: code.join('\n'),
-      });
-      continue;
-    }
-
-    const table = parseTable(lines, index);
-    if (table !== null) {
-      flush();
-      blocks.push(table.block);
-      index = table.next;
-      continue;
-    }
-
-    if (isRule(trimmed)) {
-      flush();
-      blocks.push({ kind: 'rule' });
-      index += 1;
-      continue;
-    }
-
-    const heading = parseHeading(trimmed);
-    if (heading !== null) {
-      flush();
-      blocks.push(heading);
-      index += 1;
-      continue;
-    }
-
-    const bullet = parseBulletItem(line);
-    if (bullet !== null) {
-      flush();
-      const items = [bullet];
-      index += 1;
-      for (;;) {
-        const next = index < lines.length ? parseBulletItem(lines[index] ?? '') : null;
-        if (next === null) break;
-        items.push(next);
-        index += 1;
-      }
-      blocks.push({ kind: 'bullet', items });
-      continue;
-    }
-
-    const numbered = parseNumberedItem(line);
-    if (numbered !== null) {
-      flush();
-      const start = Number(/^\s*(\d+)/.exec(line)?.[1]);
-      const items = [numbered];
-      index += 1;
-      for (;;) {
-        const next = index < lines.length ? parseNumberedItem(lines[index] ?? '') : null;
-        if (next === null) break;
-        items.push(next);
-        index += 1;
-      }
-      blocks.push({ kind: 'numbered', start, items });
-      continue;
-    }
-
-    if (trimmed.startsWith('>')) {
-      flush();
-      const quote: string[] = [];
-      while (index < lines.length && (lines[index] ?? '').trim().startsWith('>')) {
-        quote.push((lines[index] ?? '').trim().slice(1).trim());
-        index += 1;
-      }
-      blocks.push({ kind: 'quote', text: quote.join('\n') });
-      continue;
-    }
-
-    if (trimmed.length === 0) {
-      flush();
-      index += 1;
-      continue;
-    }
-
-    paragraph.push(line);
-    index += 1;
-  }
-
-  flush();
-  return blocks;
-}
-
-// MARK: - Inline
-
 export type InlineSpan =
   | { kind: 'text'; text: string }
   | { kind: 'bold'; text: string }
   | { kind: 'italic'; text: string }
+  | { kind: 'strike'; text: string }
   | { kind: 'code'; text: string }
   | { kind: 'link'; text: string; href: string };
 
 /**
- * Split a line into styled spans. Deliberately single-pass and non-nesting:
- * bold-inside-a-link is vanishingly rare in agent output, and supporting it
- * would cost a real parser. What matters is that the delimiters disappear even
- * when they don't pair up, so a stray asterisk never leaks into a bubble.
+ * CommonMark, with the GFM extensions markdown-it has on by default. Raw HTML
+ * stays text: this is a chat bubble, and a reply containing `<details>` should
+ * read as the characters the agent wrote rather than as markup we execute.
+ */
+const md = new MarkdownIt({ html: false, linkify: true, breaks: false });
+
+/** `md.parse`'s token: markdown-it ships types as `export =`, which cannot be imported by name. */
+type Token = ReturnType<typeof md.parse>[number];
+
+export function parseMarkdown(text: string): MarkdownBlock[] {
+  const tokens = md.parse(text, {});
+  return blocks(tokens, 0, tokens.length);
+}
+
+function blocks(tokens: readonly Token[], start: number, end: number): MarkdownBlock[] {
+  const out: MarkdownBlock[] = [];
+  for (let i = start; i < end; i += 1) {
+    const token = tokens[i]!;
+    switch (token.type) {
+      case 'paragraph_open': {
+        const inline = tokens[i + 1];
+        if (inline?.type === 'inline') out.push({ kind: 'paragraph', text: inline.content });
+        i += 2; // inline, paragraph_close
+        break;
+      }
+      case 'heading_open': {
+        const inline = tokens[i + 1];
+        if (inline?.type === 'inline') {
+          out.push({ kind: 'heading', level: Number(token.tag.slice(1)), text: inline.content });
+        }
+        i += 2;
+        break;
+      }
+      case 'bullet_list_open':
+      case 'ordered_list_open': {
+        const close = token.type === 'bullet_list_open' ? 'bullet_list_close' : 'ordered_list_close';
+        const stop = matchingClose(tokens, i, token.type, close);
+        const items = listItems(tokens, i + 1, stop);
+        if (token.type === 'ordered_list_open') {
+          out.push({ kind: 'numbered', start: Number(token.attrGet('start') ?? 1), items });
+        } else {
+          out.push({ kind: 'bullet', items });
+        }
+        // A fence inside an item or a quote is code, not list text: it is
+        // drawn as its own block after the list, never folded into a bullet.
+        out.push(...codeWithin(tokens, i + 1, stop));
+        i = stop;
+        break;
+      }
+      case 'blockquote_open': {
+        const stop = matchingClose(tokens, i, 'blockquote_open', 'blockquote_close');
+        // One quote line per paragraph and list row inside it, as the hand
+        // parser joined them: the renderer draws a quote as a single run.
+        const lines = innerInlines(tokens, i + 1, stop);
+        out.push({ kind: 'quote', text: lines.join('\n') });
+        out.push(...codeWithin(tokens, i + 1, stop));
+        i = stop;
+        break;
+      }
+      case 'fence':
+      case 'code_block': {
+        const language = token.type === 'fence' ? token.info.trim() : '';
+        out.push({
+          kind: 'code',
+          language: language.length === 0 ? null : language,
+          content: token.content.replace(/\n$/, ''),
+        });
+        break;
+      }
+      case 'table_open': {
+        const stop = matchingClose(tokens, i, 'table_open', 'table_close');
+        out.push(table(tokens, i + 1, stop));
+        i = stop;
+        break;
+      }
+      case 'hr':
+        out.push({ kind: 'rule' });
+        break;
+      case 'html_block':
+        // Unreachable with `html: false`, kept so a future setting cannot drop
+        // text silently: unknown markup shows its characters.
+        out.push({ kind: 'paragraph', text: token.content.trim() });
+        break;
+      default:
+        break;
+    }
+  }
+  return out;
+}
+
+/** The index of the token closing the group opened at `open`. */
+function matchingClose(tokens: readonly Token[], open: number, openType: string, closeType: string): number {
+  let depth = 0;
+  for (let i = open; i < tokens.length; i += 1) {
+    if (tokens[i]!.type === openType) depth += 1;
+    else if (tokens[i]!.type === closeType) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return tokens.length - 1;
+}
+
+/**
+ * A list's items, each the source text of its own paragraphs, in order. A
+ * nested list contributes its items to the same list: the renderer has one
+ * level of bullets, and flattening keeps the words (and their order) rather
+ * than drawing them as a paragraph of raw dashes.
+ */
+function listItems(tokens: readonly Token[], start: number, end: number): string[] {
+  const items: string[] = [];
+  for (let i = start; i < end; i += 1) {
+    if (tokens[i]!.type !== 'list_item_open') continue;
+    const stop = matchingClose(tokens, i, 'list_item_open', 'list_item_close');
+    for (const line of innerInlines(tokens, i + 1, stop)) {
+      // A task item's `[ ]`/`[x]` is grammar to a reader, so it is drawn as a
+      // box rather than shown as brackets.
+      const task = /^\[( |x|X)\]\s+([\s\S]*)$/.exec(line);
+      items.push(task === null ? line : `${task[1] === ' ' ? '☐' : '☑'} ${task[2]}`);
+    }
+    i = stop;
+  }
+  return items;
+}
+
+/** Fenced or indented code inside a list or a quote, as its own blocks. */
+function codeWithin(tokens: readonly Token[], start: number, end: number): MarkdownBlock[] {
+  const out: MarkdownBlock[] = [];
+  for (let i = start; i < end; i += 1) {
+    const token = tokens[i]!;
+    if (token.type !== 'fence' && token.type !== 'code_block') continue;
+    const language = token.type === 'fence' ? token.info.trim() : '';
+    out.push({
+      kind: 'code',
+      language: language.length === 0 ? null : language,
+      content: token.content.replace(/\n$/, ''),
+    });
+  }
+  return out;
+}
+
+/** The source text of every inline run between `start` and `end`, in order. */
+function innerInlines(tokens: readonly Token[], start: number, end: number): string[] {
+  const lines: string[] = [];
+  for (let i = start; i < end; i += 1) {
+    if (tokens[i]!.type === 'inline') lines.push(tokens[i]!.content);
+  }
+  return lines;
+}
+
+/**
+ * A table's header row, alignments and body rows. Each cell keeps its inline
+ * source, so bold, code and links inside a cell go through `parseInline` as
+ * they do in prose; `\|` is the one escape a cell needs undoing, since the
+ * pipe is the column separator and never meant to be read.
+ */
+function table(tokens: readonly Token[], start: number, end: number): Extract<MarkdownBlock, { kind: 'table' }> {
+  const headers: string[] = [];
+  const align: TableAlign[] = [];
+  const rows: string[][] = [];
+  let inHead = false;
+  for (let i = start; i < end; i += 1) {
+    const type = tokens[i]!.type;
+    if (type === 'thead_open') inHead = true;
+    else if (type === 'thead_close') inHead = false;
+    else if (type === 'tr_open' && !inHead) rows.push([]);
+    else if (type === 'th_open' || type === 'td_open') {
+      const cell = tokens[i + 1]?.type === 'inline' ? cellText(tokens[i + 1]!.content) : '';
+      if (type === 'th_open') {
+        headers.push(cell);
+        align.push(alignment(tokens[i]!.attrGet('style')));
+      } else {
+        rows[rows.length - 1]?.push(cell);
+      }
+    }
+  }
+  return { kind: 'table', headers, align, rows: rows.filter((row) => row.length > 0) };
+}
+
+/** A cell's text, with the escapes the table grammar itself owns undone. */
+function cellText(content: string): string {
+  return content.replace(/\\\|/g, '|').replace(/\n+/g, ' ');
+}
+
+function alignment(style: string | number | null | undefined): TableAlign {
+  const value = /text-align:\s*(left|center|right)/.exec(String(style ?? ''))?.[1];
+  return value === undefined ? null : (value as TableAlign);
+}
+
+/**
+ * A run of inline Markdown: `**bold**`, `_italic_`, `~~struck~~`, `` `code` ``,
+ * links and bare addresses.
+ *
+ * A small hand parser, because the renderer needs to know which runs are
+ * styled and the alternatives are a tree of tokens it would immediately
+ * flatten again. The delimiters must disappear even when they do not pair up,
+ * so a stray asterisk never leaks into a bubble.
  */
 export function parseInline(text: string): InlineSpan[] {
+  if (text.length === 0) return [{ kind: 'text', text: '' }];
+  // A picture is drawn as a link named by its alt text: the bubble has no
+  // picture to put there (the agent's own pictures come through as paths the
+  // app uploads), and an address you can tap beats the literal `![alt](…)`.
+  // Code spans are skipped, where `![…](…)` is the characters being shown.
+  const source = text.split(/(`[^`\n]*`)/).map((part, index) =>
+    index % 2 === 1
+      ? part
+      : part.replace(/!\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g, (_whole, alt: string, href: string) =>
+          `[${alt.length > 0 ? alt : href}](${href})`
+        )
+  ).join('');
   const spans: InlineSpan[] = [];
   // The link target allows one level of balanced parentheses, so a URL such as
   // https://en.wikipedia.org/wiki/Rust_(programming_language) is not cut at its
@@ -173,15 +260,15 @@ export function parseInline(text: string): InlineSpan[] {
   // on a phone is not a link. `<https://…>` is the same with its brackets
   // dropped. Both take the same balanced-parentheses rule as a link target,
   // and trailing punctuation stays prose (`see https://x.dev.`).
-  const pattern = /(\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\))|(`([^`]+)`)|(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(_([^_]+)_)|(<(https?:\/\/[^\s<>]+)>)|(https?:\/\/(?:[^()\s<>]|\([^()\s]*\))+)/g;
+  const pattern = /(\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\))|(`([^`]+)`)|(~~([^~]+)~~)|(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(_([^_]+)_)|(<(https?:\/\/[^\s<>]+)>)|(https?:\/\/(?:[^()\s<>]|\([^()\s]*\))+)/g;
 
   let cursor = 0;
   for (;;) {
-    const match = pattern.exec(text);
+    const match = pattern.exec(source);
     if (match === null) break;
 
     // Underscores inside identifiers are literal, not emphasis delimiters.
-    if (match[11] !== undefined && (
+    if (match[12] !== undefined && (
       /[\p{L}\p{N}_]/u.test(text[match.index - 1] ?? '') ||
       /[\p{L}\p{N}_]/u.test(text[match.index + match[0].length] ?? '')
     )) {
@@ -190,13 +277,13 @@ export function parseInline(text: string): InlineSpan[] {
     }
 
     if (match.index > cursor) {
-      spans.push({ kind: 'text', text: text.slice(cursor, match.index) });
+      spans.push({ kind: 'text', text: source.slice(cursor, match.index) });
     }
 
-    if (match[13] !== undefined || match[14] !== undefined) {
+    if (match[14] !== undefined || match[16] !== undefined) {
       // A sentence's full stop or comma after an address is not part of it.
-      const bare = match[14];
-      const href = bare === undefined ? match[13]! : bare.replace(/[.,;:!?'"]+$/, '');
+      const bare = match[16];
+      const href = bare === undefined ? match[15]! : bare.replace(/[.,;:!?'"]+$/, '');
       spans.push(safeLink(href) ? { kind: 'link', text: href, href } : { kind: 'text', text: href });
       cursor = match.index + (bare === undefined ? match[0].length : href.length);
       pattern.lastIndex = cursor;
@@ -209,166 +296,30 @@ export function parseInline(text: string): InlineSpan[] {
     } else if (match[5] !== undefined) {
       spans.push({ kind: 'code', text: match[5] });
     } else if (match[7] !== undefined) {
-      spans.push(...emphasis(match[7], 'bold'));
+      spans.push(...emphasis(match[7], 'strike'));
     } else if (match[9] !== undefined) {
-      spans.push(...emphasis(match[9], 'italic'));
+      spans.push(...emphasis(match[9], 'bold'));
     } else if (match[11] !== undefined) {
       spans.push(...emphasis(match[11], 'italic'));
+    } else if (match[13] !== undefined) {
+      spans.push(...emphasis(match[13], 'italic'));
     }
 
     cursor = match.index + match[0].length;
   }
 
-  if (cursor < text.length) {
-    spans.push({ kind: 'text', text: text.slice(cursor) });
+  if (cursor < source.length) {
+    spans.push({ kind: 'text', text: source.slice(cursor) });
   }
-  return spans.length === 0 ? [{ kind: 'text', text }] : spans;
+  return spans;
 }
 
-// MARK: - Internals
-
-/**
- * Emphasis around other spans: Grok and Claude set a name in bold code
- * (`**\`name\`**`), which showed its backticks. The spans inside keep their
- * kind and the plain text takes the emphasis; spans do not nest.
- */
-function emphasis(inner: string, kind: 'bold' | 'italic'): InlineSpan[] {
+/** Styled text, with code spans inside it read as code (HC-117). */
+function emphasis(inner: string, kind: 'bold' | 'italic' | 'strike'): InlineSpan[] {
   return parseInline(inner).map((span) => (span.kind === 'text' ? { kind, text: span.text } : span));
 }
 
-/** Agent output is untrusted. Never dispatch app/file/script schemes. */
+/** Only web addresses; anything else is text, which cannot be tapped. */
 function safeLink(href: string): boolean {
-  try {
-    const url = new URL(href);
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.length > 0;
-  } catch {
-    // Relative paths stay readable, not actionable.
-    return false;
-  }
-}
-
-function isRule(line: string): boolean {
-  return line.length >= 3 && /^(-+|\*+|_+)$/.test(line);
-}
-
-function parseHeading(line: string): MarkdownBlock | null {
-  const match = /^(#{1,6})\s+(.*)$/.exec(line);
-  if (match === null) return null;
-  return { kind: 'heading', level: match[1]!.length, text: match[2]! };
-}
-
-function parseBulletItem(line: string): string | null {
-  const match = /^\s*[-*+]\s+(.*)$/.exec(line);
-  return match === null ? null : match[1]!;
-}
-
-function parseNumberedItem(line: string): string | null {
-  const match = /^\s*\d+[.)]\s+(.*)$/.exec(line);
-  return match === null ? null : match[1]!;
-}
-
-/**
- * A GFM table starting at `start`: a header row of `|`-cells followed by a
- * `|---|---|` separator, then body rows.
- *
- * Every row comes back with exactly one cell per header, so the renderer can
- * lay the table out as columns. A short row is padded, as GFM does. A long one
- * is not cut, as GFM would: the extra cells are almost always an unescaped
- * `|` in the last cell's text, so they are joined back into it and nothing the
- * agent wrote disappears.
- */
-function parseTable(
-  lines: readonly string[],
-  start: number
-): { block: MarkdownBlock; next: number } | null {
-  const header = (lines[start] ?? '').trim();
-  const separator = (lines[start + 1] ?? '').trim();
-  if (!header.includes('|') || !isTableSeparator(separator)) return null;
-
-  const headers = tableCells(header);
-  if (headers.length === 0) return null;
-  const marks = tableCells(separator);
-  const align = headers.map((_, column) => alignment(marks[column] ?? ''));
-
-  const rows: string[][] = [];
-  let index = start + 2;
-  while (index < lines.length) {
-    const line = (lines[index] ?? '').trim();
-    if (line.length === 0 || !line.includes('|')) break;
-    rows.push(fitRow(tableCells(line), headers.length));
-    index += 1;
-  }
-  return { block: { kind: 'table', headers, align, rows }, next: index };
-}
-
-function fitRow(cells: string[], columns: number): string[] {
-  if (cells.length > columns) {
-    return [...cells.slice(0, columns - 1), cells.slice(columns - 1).join(' | ')];
-  }
-  return [...cells, ...Array<string>(columns - cells.length).fill('')];
-}
-
-/**
- * Split a `| a | b |` row into trimmed cells (outer pipes optional).
- *
- * A pipe is a cell boundary unless it is escaped (`\|`, which GFM defines as a
- * literal pipe) or inside a code span. GFM itself splits inside code spans, but
- * agents write `` `a | b` `` for shell pipes and union types far more often
- * than they escape it, and splitting there pushes the rest of the row one
- * column to the right.
- */
-function tableCells(line: string): string[] {
-  let text = line.trim();
-  if (text.startsWith('|')) text = text.slice(1);
-  if (text.endsWith('|') && !text.endsWith('\\|')) text = text.slice(0, -1);
-
-  const cells: string[] = [];
-  let cell = '';
-  let index = 0;
-  while (index < text.length) {
-    const char = text[index] ?? '';
-    if (char === '\\' && text[index + 1] === '|') {
-      cell += '|';
-      index += 2;
-    } else if (char === '`') {
-      const run = /^`+/.exec(text.slice(index))?.[0] ?? '`';
-      const close = closingRun(text, index + run.length, run.length);
-      const end = close === -1 ? index + run.length : close + run.length;
-      cell += text.slice(index, end).replace(/\\\|/g, '|');
-      index = end;
-    } else if (char === '|') {
-      cells.push(cell.trim());
-      cell = '';
-      index += 1;
-    } else {
-      cell += char;
-      index += 1;
-    }
-  }
-  cells.push(cell.trim());
-  return cells;
-}
-
-/** Where a backtick run of exactly `length` starts at or after `from`, or -1. */
-function closingRun(text: string, from: number, length: number): number {
-  const runs = /`+/g;
-  runs.lastIndex = from;
-  for (;;) {
-    const match = runs.exec(text);
-    if (match === null) return -1;
-    if (match[0].length === length) return match.index;
-  }
-}
-
-/** A `|---|:--:|` separator row: every cell is dashes with optional colons. */
-function isTableSeparator(line: string): boolean {
-  if (!line.includes('-') || !line.includes('|')) return false;
-  const cells = tableCells(line);
-  return cells.length > 0 && cells.every((cell) => cell.length > 0 && /^:?-+:?$/.test(cell));
-}
-
-function alignment(mark: string): TableAlign {
-  const left = mark.startsWith(':');
-  const right = mark.endsWith(':');
-  return left && right ? 'center' : right ? 'right' : left ? 'left' : null;
+  return /^https?:\/\/[^\s]+$/i.test(href);
 }

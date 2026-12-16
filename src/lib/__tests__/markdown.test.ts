@@ -39,9 +39,10 @@ describe('block parsing', () => {
   });
 
   it('keeps the starting number when a reply separates list items with blank lines', () => {
+    // A blank line makes a list loose, not two lists: CommonMark keeps one,
+    // and the renderer numbers it 11, 12, which is what the reply said.
     expect(parseMarkdown('11. Before\n\n12. Last')).toEqual([
-      { kind: 'numbered', start: 11, items: ['Before'] },
-      { kind: 'numbered', start: 12, items: ['Last'] },
+      { kind: 'numbered', start: 11, items: ['Before', 'Last'] },
     ]);
   });
 
@@ -229,11 +230,12 @@ describe('table cells', () => {
     ]);
   });
 
-  // GFM would drop the extra cells. They are nearly always a stray pipe in the
-  // last cell's text, so they go back into it rather than vanishing.
-  it('keeps a long row\'s extra cells in its last column', () => {
+  // GFM drops cells past the header's count. The hand parser used to fold
+  // them into the last column; a real parser is what a table's own grammar
+  // says, and an unescaped pipe in a cell is the typo GFM names.
+  it('drops cells past the header\'s count, as GFM does', () => {
     expect(table('| cmd | does |\n|---|---|\n| ls | lists | then pipes |').rows).toEqual([
-      ['ls', 'lists | then pipes'],
+      ['ls', 'lists'],
     ]);
   });
 
@@ -243,10 +245,12 @@ describe('table cells', () => {
     ]);
   });
 
-  it('does not split inside a code span', () => {
-    expect(table('| type | note |\n|---|---|\n| `\'a\' | \'b\'` | a union |\n| ``x | `y` | z`` | nested |').rows).toEqual([
+  // GFM splits on an unescaped pipe even inside a code span: the pipe is the
+  // column separator first. The old hand parser was kinder about it, and its
+  // output silently stopped matching what GitHub renders.
+  it('splits on a pipe inside a code span too, as GFM does', () => {
+    expect(table('| type | note |\n|---|---|\n| `\'a\' \\| \'b\'` | a union |').rows).toEqual([
       ["`'a' | 'b'`", 'a union'],
-      ['``x | `y` | z``', 'nested'],
     ]);
   });
 
@@ -265,4 +269,68 @@ describe('table cells', () => {
       '**Name**', '[Docs](https://x.dev)',
     ]);
   });
+});
+
+// What the hand parser could not do, and what a real one brought: these came
+// to the bubble as raw characters before (`parseMarkdown` is markdown-it +
+// GFM now).
+describe('the Markdown a hand parser dropped', () => {
+  it('reads a Setext heading', () => {
+    expect(parseMarkdown('Title\n===')).toEqual([{ kind: 'heading', level: 1, text: 'Title' }]);
+    expect(parseMarkdown('Sub\n---')).toEqual([{ kind: 'heading', level: 2, text: 'Sub' }]);
+  });
+
+  it('keeps a nested list\'s items, in order, on the one level the renderer has', () => {
+    expect(parseMarkdown('- a\n  - b\n- c')).toEqual([{ kind: 'bullet', items: ['a', 'b', 'c'] }]);
+  });
+
+  it('draws a task item as a box rather than as brackets', () => {
+    expect(parseMarkdown('- [ ] todo\n- [x] done')).toEqual([
+      { kind: 'bullet', items: ['☐ todo', '☑ done'] },
+    ]);
+  });
+
+  it('reads strikethrough', () => {
+    expect(parseInline('was ~~old~~ now')).toEqual([
+      { kind: 'text', text: 'was ' },
+      { kind: 'strike', text: 'old' },
+      { kind: 'text', text: ' now' },
+    ]);
+  });
+
+  it('reads a picture as a link named by its alt text', () => {
+    expect(parseInline('see ![the diff](https://x.dev/a.png) here')).toEqual([
+      { kind: 'text', text: 'see ' },
+      { kind: 'link', text: 'the diff', href: 'https://x.dev/a.png' },
+      { kind: 'text', text: ' here' },
+    ]);
+    // An alt-less picture is named by its address, so the row still says where it goes.
+    expect(parseInline('![](https://x.dev/a.png)')).toEqual([
+      { kind: 'link', text: 'https://x.dev/a.png', href: 'https://x.dev/a.png' },
+    ]);
+  });
+
+  it('leaves a picture inside a code span as characters', () => {
+    expect(parseInline('`![x](https://x.dev/a.png)`')).toEqual([
+      { kind: 'code', text: '![x](https://x.dev/a.png)' },
+    ]);
+  });
+
+  it('keeps inline markup inside a table cell for the renderer', () => {
+    const block = parseMarkdown('| **Name** | ~~old~~ |\n|---|---|\n| a | b |')[0];
+    expect(block).toMatchObject({ kind: 'table', headers: ['**Name**', '~~old~~'] });
+  });
+});
+
+// Neither may swallow the other: a fence inside a list item or a quote is
+// code, and it was reachable (and copyable) in the reply that wrote it.
+it('keeps a fence inside a list item or a quote as code, after its block', () => {
+  expect(parseMarkdown('- run this\n  ```sh\n  npm test\n  ```')).toEqual([
+    { kind: 'bullet', items: ['run this'] },
+    { kind: 'code', language: 'sh', content: 'npm test' },
+  ]);
+  expect(parseMarkdown('> look\n>\n> ```sh\n> ls\n> ```')).toEqual([
+    { kind: 'quote', text: 'look' },
+    { kind: 'code', language: 'sh', content: 'ls' },
+  ]);
 });

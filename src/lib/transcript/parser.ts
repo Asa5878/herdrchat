@@ -3,7 +3,7 @@ import { acpEntry, isAcpUpdate } from './acp';
 import { agyEntry, isAgyStep } from './agy';
 import { codexEntry } from './codex';
 import { claudeCommandOutput, claudeShell, claudeUserText, isClaudeHarnessLine, isClaudeTypedLine } from './harness';
-import { splitImages } from './images';
+import { imageSourcePath, splitImages } from './images';
 import { parseHandback, parseTaskNotices } from '../subagents/taskNotice';
 import { ompEntry } from './omp';
 import type { SessionMeta } from './sessionMeta';
@@ -21,12 +21,31 @@ import type { SessionMeta } from './sessionMeta';
 /** Parse a whole transcript file's contents. */
 export function parseTranscript(contents: string, agentLabel: string | null = null): ChatMessage[] {
   const messages: ChatMessage[] = [];
+  /** The last user turn, for a harness note naming where its picture came from. */
+  let lastUser = -1;
   for (const line of contents.split('\n')) {
     if (line.length === 0) continue;
-    const message = parseTranscriptLine(line, agentLabel);
-    if (message !== null) messages.push(message);
+    const entry = parseTranscriptEntry(line, agentLabel);
+    if (entry.message === null) {
+      if (entry.imageSource !== undefined && lastUser >= 0) {
+        const patched = withImageSource(messages[lastUser]!, entry.imageSource);
+        if (patched !== null) messages[lastUser] = patched;
+      }
+      continue;
+    }
+    if (entry.message.role === 'user' && !entry.message.isSidechain) lastUser = messages.length;
+    messages.push(entry.message);
   }
   return messages;
+}
+
+/** A user turn with `path` given to its first picture that has none, or null when it has no such picture. */
+function withImageSource(message: ChatMessage, path: string): ChatMessage | null {
+  const at = message.segments.findIndex((segment) => segment.kind === 'image' && segment.path.length === 0);
+  if (at < 0) return null;
+  const segments = message.segments.slice();
+  segments[at] = { kind: 'image', path };
+  return { ...message, segments };
 }
 
 /**
@@ -37,6 +56,13 @@ export function parseTranscript(contents: string, agentLabel: string | null = nu
 export interface TranscriptEntry {
   message: ChatMessage | null;
   meta: SessionMeta | null;
+  /**
+   * A harness turn naming where the previous picture came from. Not a bubble,
+   * but `parseTranscript` gives the path to the turn before it: newer Claude
+   * versions write `[Image: source: …]` as a turn of its own, and without this
+   * every sent picture showed as a plain "Picture" label.
+   */
+  imageSource?: string;
 }
 
 /**
@@ -58,7 +84,7 @@ export function parseTranscriptEntry(
   if (isOmp(raw)) return ompEntry(raw, fallbackId(line), agentLabel);
   if (isAcpUpdate(raw)) return acpEntry(raw, fallbackId(line), agentLabel);
   if (isAgyStep(raw)) return agyEntry(raw, agentLabel);
-  return { message: messageFrom(raw, line, agentLabel), meta: metaFrom(raw) };
+  return { message: messageFrom(raw, line, agentLabel), meta: metaFrom(raw), imageSource: imageSourceFrom(raw) };
 }
 
 /**
@@ -159,6 +185,14 @@ const TOOL_RESULT_PREVIEW_CHARS = 4_000;
 
 function capped(text: string): string {
   return text.length <= TOOL_RESULT_PREVIEW_CHARS ? text : `${text.slice(0, TOOL_RESULT_PREVIEW_CHARS)}…`;
+}
+
+/** A harness turn that is only Claude's note of where the picture before it came from. */
+function imageSourceFrom(raw: Record<string, unknown>): string | undefined {
+  if (raw.type !== 'user' || !isClaudeHarnessLine(raw)) return undefined;
+  const content = asRecord(raw.message)?.content;
+  const text = typeof content === 'string' ? content : singleText(content);
+  return text === null || text === undefined ? undefined : imageSourcePath(text) ?? undefined;
 }
 
 function messageFrom(

@@ -47,6 +47,33 @@ it('lets one line confirm one echo, not two', () => {
   expect(ids(window)).toEqual(['local-2', 'a']);
 });
 
+/**
+ * Claude records a picture at once and its path in a separate harness turn the
+ * parser drops, so the line that answers an echo arrives with no path and the
+ * picture just sent showed as a "Picture" label.
+ */
+it('gives the confirming line the picture path the echo knew', () => {
+  const picture = (id: string, path: string, timestamp: number): ChatMessage => ({
+    id, role: 'user', segments: [{ kind: 'image', path }], timestamp, agentLabel: null, isSidechain: false,
+  });
+  const window = new ThreadWindow();
+  window.addEcho(picture('local-1', '/host/sent.jpg', 2));
+  window.append([picture('a', '', 3)]);
+  const view = window.view();
+  expect(view.confirmed).toBe(1);
+  expect(view.messages).toEqual([picture('a', '/host/sent.jpg', 3)]);
+});
+
+it('keeps a path the confirming line already knew', () => {
+  const picture = (id: string, path: string, timestamp: number): ChatMessage => ({
+    id, role: 'user', segments: [{ kind: 'image', path }], timestamp, agentLabel: null, isSidechain: false,
+  });
+  const window = new ThreadWindow();
+  window.addEcho(picture('local-1', '/host/sent.jpg', 2));
+  window.append([picture('a', '/host/known.jpg', 3)]);
+  expect(window.view().messages).toEqual([picture('a', '/host/known.jpg', 3)]);
+});
+
 it('adds only lines not on screen, at either end', () => {
   const window = new ThreadWindow();
   window.seed([line('b', 'two', 2)]);

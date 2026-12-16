@@ -48,3 +48,15 @@ export function promptWithImages(text: string, paths: readonly string[]): string
 export function imageName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }
+
+/**
+ * Where a picture came from, when the text is exactly Claude's note of it.
+ *
+ * The note used to sit in the same turn as the picture; newer Claude versions
+ * write it as a turn of its own, marked `isMeta`, which the parser would
+ * otherwise drop as harness chatter — and with it every picture's path.
+ */
+export function imageSourcePath(text: string): string | null {
+  const match = CLAUDE_IMAGE_SOURCE.exec(text.trim());
+  return match?.[1]?.trim() ?? null;
+}

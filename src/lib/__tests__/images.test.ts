@@ -9,7 +9,7 @@ import type { HerdrTransport } from '../herdr/transport';
 import { MAX_COMMAND_BYTES } from '../herdr/socket';
 import { imageName, promptWithImages, splitImages } from '../transcript/images';
 import { displayText, imagePaths, isToolOnly, receiptKey } from '../transcript/message';
-import { parseTranscriptLine } from '../transcript/parser';
+import { parseTranscript, parseTranscriptLine } from '../transcript/parser';
 
 const UPLOAD = '/Users/me/.cache/herdrchat/uploads/mf2x9a1k-3kd81zq0.jpg';
 
@@ -78,6 +78,37 @@ describe('pictures in a Claude transcript', () => {
     const message = parseTranscriptLine(pasted)!;
     expect(displayText(message)).toBe('look at this');
     expect(message.segments).toContainEqual({ kind: 'image', path: '' });
+  });
+
+  it('takes the path from the harness turn that follows the picture', () => {
+    // Measured 2026-12-15, Claude 2.1.3xx: the source note is no longer a block
+    // of the prompt but a meta turn of its own, which the parser drops.
+    const typed = JSON.stringify({ type: 'user', uuid: 'u5', promptId: 'p1', origin: { kind: 'human' },
+      message: { role: 'user', content: [
+        { type: 'text', text: '[Image #1]what is this?' },
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } },
+      ] } });
+    const source = JSON.stringify({ type: 'user', uuid: 'u6', isMeta: true, turnCompanion: true,
+      message: { role: 'user', content: [
+        { type: 'text', text: `[Image: source: ${UPLOAD}]` },
+      ] } });
+    const [message, ...rest] = parseTranscript(`${typed}\n${source}`);
+    expect(rest).toEqual([]);
+    expect(displayText(message!)).toBe('what is this?');
+    expect(imagePaths(message!)).toEqual([UPLOAD]);
+  });
+
+  it('names each of two pictures in turn', () => {
+    const typed = JSON.stringify({ type: 'user', uuid: 'u7', origin: { kind: 'human' },
+      message: { role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } },
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'BBBB' } },
+      ] } });
+    const note = (path: string, uuid: string) => JSON.stringify({ type: 'user', uuid, isMeta: true,
+      message: { role: 'user', content: [{ type: 'text', text: `[Image: source: ${path}]` }] } });
+    const other = UPLOAD.replace('mf2x9a1k-3kd81zq0.jpg', 'mf2x9a1k-3kd81zq1.jpg');
+    const [message] = parseTranscript(`${typed}\n${note(UPLOAD, 'n1')}\n${note(other, 'n2')}`);
+    expect(imagePaths(message!)).toEqual([UPLOAD, other]);
   });
 });
 
