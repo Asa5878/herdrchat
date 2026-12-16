@@ -1,18 +1,21 @@
 import * as Clipboard from 'expo-clipboard';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { showActionSheet, type SheetAction } from './ActionSheet';
 import { BubbleImage } from './BubbleImage';
+import { SelectableTextModal } from './SelectableTextModal';
 import { Markdown } from './Markdown';
 import { Text } from './Text';
 import { haptics } from '@/components/haptics';
+import { useOpenRemoteFile } from '@/features/files/openRemoteFile';
 import { copyOptions } from '@/lib/messageCopy';
+import { findFileLinks, remoteFileTitle } from '@/lib/pathLinks';
 import { useTheme } from '@/theme/ThemeProvider';
 import { motion, radius, size, spacing } from '@/theme/tokens';
 import type { ChatMessage, MessageSegment } from '@/lib/transcript/message';
-import { displayText } from '@/lib/transcript/message';
+import { displayText, imagePaths } from '@/lib/transcript/message';
 
 /**
  * One message in the thread.
@@ -60,6 +63,8 @@ export const Bubble = memo(function Bubble({
    * out by hand on a touchscreen is the thing this removes.
    */
   const options = useMemo(() => copyOptions(message), [message]);
+  /** The message open as one selectable run, or null. */
+  const [selecting, setSelecting] = useState<string | null>(null);
   // One row per block, never the blocks joined: the person wants the one they
   // meant, so a row names it.
   const codeActions = useMemo(
@@ -73,9 +78,28 @@ export const Bubble = memo(function Bubble({
       })),
     [options]
   );
+
+  /**
+   * The files this message names: paths in its prose, and pictures whose host
+   * copy this phone does not have. Each opens over the chat's connection.
+   */
+  const openFile = useOpenRemoteFile();
+  const fileActions = useMemo<SheetAction[]>(() => {
+    if (openFile === null) return [];
+    const paths = [
+      ...findFileLinks(displayText(message)).map((link) => link.path),
+      ...imagePaths(message),
+    ].filter((path, index, all) => all.indexOf(path) === index);
+    return paths.map((path) => ({
+      label: `Open ${remoteFileTitle(path)}`,
+      onPress: () => {
+        haptics.selection();
+        openFile(path);
+      },
+    }));
+  }, [message, openFile]);
   const copy = useCallback(() => {
     if (options.full.trim().length === 0) return;
-
     haptics.medium();
     const actions: SheetAction[] = [
       {
@@ -85,12 +109,22 @@ export const Bubble = memo(function Bubble({
           haptics.success();
         },
       },
+      // A selection cannot cross the bubble's own text views, so picking out
+      // one line of a reply needs the message on its own, as one run.
+      {
+        label: 'Select text',
+        onPress: () => setSelecting(options.full),
+      },
+      // The bubble is one accessibility element, so a path inside it cannot be
+      // tapped by VoiceOver (or by the UI flows): the files it names are
+      // offered here, each one fetched from the chat's computer.
+      ...fileActions,
       // Below "Copy message", which keeps the general case where the thumb
       // lands by default.
       ...codeActions,
     ];
     showActionSheet({ title: outgoing ? 'Your message' : 'Agent message', actions });
-  }, [options, codeActions, outgoing]);
+  }, [options, fileActions, codeActions, outgoing]);
 
   /**
    * The long press is the native recognizer, not a Pressable.
@@ -135,15 +169,26 @@ export const Bubble = memo(function Bubble({
     },
   };
 
+  const selectable = selecting === null ? null : (
+    <SelectableTextModal
+      title={outgoing ? 'Your message' : 'Agent message'}
+      text={selecting}
+      onClose={() => setSelecting(null)}
+    />
+  );
+
   if (!outgoing) {
     return (
-      <GestureDetector gesture={longPress}>
-        <View {...a11y} testID={`bubble-${message.id}`} style={{ gap: spacing.sm }}>
-          {visibleSegments.map((segment, index) => (
-            <Segment key={index} segment={segment} onTint={false} />
-          ))}
-        </View>
-      </GestureDetector>
+      <>
+        <GestureDetector gesture={longPress}>
+          <View {...a11y} testID={`bubble-${message.id}`} style={{ gap: spacing.sm }}>
+            {visibleSegments.map((segment, index) => (
+              <Segment key={index} segment={segment} onTint={false} />
+            ))}
+          </View>
+        </GestureDetector>
+        {selectable}
+      </>
     );
   }
 
@@ -189,6 +234,7 @@ export const Bubble = memo(function Bubble({
           )}
         </View>
       </GestureDetector>
+      {selectable}
     </View>
   );
 });

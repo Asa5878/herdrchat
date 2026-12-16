@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { haptics } from '../haptics';
 import { Markdown } from '../Markdown';
+import { RemoteFileOpenProvider } from '@/features/files/openRemoteFile';
 import { minTouchTarget, motion, spacing } from '@/theme/tokens';
 
 // Each colour is its own name, so a test can tell which one was used.
@@ -11,7 +12,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
   useTheme: () => ({ colors: new Proxy({}, { get: (_target, name) => `colors.${String(name)}` }) }),
 }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
-jest.mock('../haptics', () => ({ haptics: { success: jest.fn() } }));
+jest.mock('../haptics', () => ({ haptics: { success: jest.fn(), selection: jest.fn() } }));
 // The glyph by its name and tint, so a test can see which one is drawn and how.
 jest.mock('../Icon', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -38,6 +39,24 @@ it('sets inline code in the monospace face, with no fill, and the text as it is'
   await render(<Markdown text="Waiting for `/ready` before probing fixes it." />);
   const code = screen.getByText('/ready');
   expect(StyleSheet.flatten(code.props.style)).not.toHaveProperty('backgroundColor');
+});
+
+// Android's `monospace` has no CJK glyphs, so a code span in Chinese looked
+// exactly like the prose around it; a fill follows the glyphs there, and the
+// face alone still marks Latin. iOS keeps the face alone (HC-111 above).
+it('marks inline code with a fill on Android', async () => {
+  const wasOS = Platform.OS;
+  Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+  try {
+    await render(<Markdown text="`行内代码` and `code`" />);
+    for (const text of ['行内代码', 'code']) {
+      expect(StyleSheet.flatten(screen.getByText(text).props.style)).toMatchObject({
+        backgroundColor: 'colors.fillSubtle',
+      });
+    }
+  } finally {
+    Object.defineProperty(Platform, 'OS', { value: wasOS, configurable: true });
+  }
 });
 
 // Built row by row, each cell was as wide as its own text and every row put its
@@ -171,4 +190,49 @@ describe('a code block\'s Copy', () => {
     expect(screen.getByTestId('code-copy-0')).toHaveAccessibleName('Copy code');
     expect(within(screen.getByTestId('code-copy-0')).getByText('icon:doc.on.doc')).toBeOnTheScreen();
   });
+});
+
+// Part of the GFM the parser now reads; a strikethrough used to show its
+// tildes as characters.
+it('draws strikethrough with a line through it', async () => {
+  await render(<Markdown text="was ~~old~~ now" />);
+  expect(screen.getByText('old')).toHaveStyle({ textDecorationLine: 'line-through' });
+});
+
+// A picture has nowhere to draw itself in a bubble; it reads as a link to the
+// picture instead of the literal `![alt](…)`.
+it('reads a picture as a tappable link named by its alt', async () => {
+  await render(<Markdown text="see ![the diff](https://x.dev/a.png)" />);
+  expect(screen.getByText('the diff')).toHaveProp('accessibilityHint', 'https://x.dev/a.png');
+});
+
+// A path in a reply opens the file over the chat's connection (a tab on a
+// wide screen, a screen on a phone). Everything else about the prose stays.
+it('makes a host path in prose tappable, and only where something can open it', async () => {
+  const open = jest.fn();
+  const { rerender } = await render(<Markdown text="The notes are in /home/demo/notes/handoff.md." />);
+  // Nothing above it can open files: the path stays plain text.
+  expect(screen.queryByRole('link')).toBeNull();
+
+  await rerender(
+    <RemoteFileOpenProvider value={open}>
+      <Markdown text="The notes are in /home/demo/notes/handoff.md." />
+    </RemoteFileOpenProvider>
+  );
+  const link = screen.getByText('/home/demo/notes/handoff.md');
+  await fireEvent.press(link);
+  expect(open).toHaveBeenCalledWith('/home/demo/notes/handoff.md');
+});
+
+it('opens a code span that is one host path, and a file:// link', async () => {
+  const open = jest.fn();
+  await render(
+    <RemoteFileOpenProvider value={open}>
+      <Markdown text={'Written to `/srv/report.csv` and file:///srv/notes.md'} />
+    </RemoteFileOpenProvider>
+  );
+  await fireEvent.press(screen.getByText('/srv/report.csv'));
+  expect(open).toHaveBeenCalledWith('/srv/report.csv');
+  await fireEvent.press(screen.getByText('file:///srv/notes.md'));
+  expect(open).toHaveBeenCalledWith('/srv/notes.md');
 });

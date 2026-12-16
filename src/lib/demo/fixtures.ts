@@ -365,6 +365,32 @@ const SEEDS: Readonly<Record<string, readonly string[]>> = {
     // A `!` command run in the agent's shell, with two lines of output.
     shellInputLine(DEMO_GIT_STATUS.command, 'd2-0g', '2026-08-19T08:35:00.000Z'),
     shellOutputLine(DEMO_GIT_STATUS.stdout, '', 'd2-0h', '2026-08-19T08:35:00.040Z'),
+    // A reply that names a file on the computer, which the app opens over its
+    // connection (a tab on a wide screen, a screen on a phone).
+    line({
+      type: 'assistant',
+      uuid: 'd2-3',
+      timestamp: '2026-08-19T08:39:10.000Z',
+      model: MODEL,
+      content: [
+        {
+          type: 'text',
+          text: 'The full notes are in /home/demo/notes/handoff.md if you want the rest.',
+        },
+      ],
+    }),
+    // A picture sent from another device: this phone has no copy, so the
+    // bubble offers to fetch it from the host.
+    line({
+      type: 'user',
+      uuid: 'd2-4',
+      timestamp: '2026-08-19T08:39:40.000Z',
+      content: [
+        { type: 'text', text: '[Image #1]and this screenshot?' },
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } },
+        { type: 'text', text: '[Image: source: /home/demo/notes/screenshot.png]' },
+      ],
+    }),
     line({
       type: 'user',
       uuid: 'd2-1',

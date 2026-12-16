@@ -1,17 +1,20 @@
 import 'react-native-gesture-handler/jestSetup';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
 import { showActionSheet } from '../ActionSheet';
 import { Bubble } from '../Bubble';
+import { RemoteFileOpenProvider } from '@/features/files/openRemoteFile';
 import type { ChatMessage } from '@/lib/transcript/message';
 
 jest.mock('@/theme/ThemeProvider', () => ({
   useTheme: () => ({ colors: new Proxy({}, { get: () => '#000000' }) }),
 }));
 jest.mock('../ActionSheet', () => ({ showActionSheet: jest.fn() }));
+// The selectable view takes the window's insets; the test renders no provider.
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 
 const TABLE = '| Option | Notes |\n|---|---|\n| SSH | Works wherever the port is open; the host key is pinned on first contact. |';
@@ -66,17 +69,17 @@ const labels = (actions: { label: string }[]) => actions.map((action) => action.
 it('offers each code block as its own row', async () => {
   const text = 'First:\n```sh\ngit status --short\n```\nThen:\n```\n{"theme": "dark"}\n```';
   const actions = await sheetFor(text);
-  expect(labels(actions)).toEqual(['Copy message', 'Copy code · sh: git status --short', 'Copy code · {"theme": "dark"}']);
+  expect(labels(actions)).toEqual(['Copy message', 'Select text', 'Copy code · sh: git status --short', 'Copy code · {"theme": "dark"}']);
 
-  actions[2]?.onPress();
+  actions[3]?.onPress();
   expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith('{"theme": "dark"}');
-  actions[1]?.onPress();
+  actions[2]?.onPress();
   expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith('git status --short');
 });
 
 it('keeps "Copy code only" for a message with one block, and offers none without code', async () => {
-  expect(labels(await sheetFor('Run:\n```sh\nnpm test\n```'))).toEqual(['Copy message', 'Copy code only']);
-  expect(labels(await sheetFor('Just prose.'))).toEqual(['Copy message']);
+  expect(labels(await sheetFor('Run:\n```sh\nnpm test\n```'))).toEqual(['Copy message', 'Select text', 'Copy code only']);
+  expect(labels(await sheetFor('Just prose.'))).toEqual(['Copy message', 'Select text']);
 });
 
 // The bubble is one accessibility element, so VoiceOver could not reach the
@@ -102,4 +105,68 @@ it('offers VoiceOver no code action for a message without code', async () => {
   expect(screen.getByTestId('bubble-m-assistant').props.accessibilityActions).toEqual([
     { name: 'longpress', label: 'Copy message' },
   ]);
+});
+
+// Selecting one line of a reply needs the message as one text view: the
+// thread's own paragraphs are separate views a selection cannot cross.
+it('opens the message as one selectable text from the sheet', async () => {
+  const actions = await sheetFor('First line.\n\nSecond line.');
+  const select = actions.find((action) => action.label === 'Select text');
+  await act(async () => select?.onPress());
+  const body = screen.getByTestId('select-text-body');
+  expect(body.props.children).toBe('First line.\n\nSecond line.');
+  expect(body.props.selectable).toBe(true);
+  await fireEvent.press(screen.getByTestId('select-text-close'));
+  expect(screen.queryByTestId('select-text-body')).toBeNull();
+});
+
+// The bubble is one accessibility element, so a path inside it cannot be
+// tapped by VoiceOver or by the UI flows. The long-press sheet offers each
+// file the message names, and each one is fetched from the chat's computer.
+it('offers the files a message names, and opens one from the sheet', async () => {
+  const open = jest.fn();
+  await render(
+    <RemoteFileOpenProvider value={open}>
+      <Bubble message={message('assistant', 'The rest is in /home/demo/notes/handoff.md.')} />
+    </RemoteFileOpenProvider>
+  );
+  await fireGestureHandler(getByGestureTestId('bubble-long-press-m-assistant'), [
+    { state: State.BEGAN },
+    { state: State.ACTIVE },
+    { state: State.END },
+  ]);
+  const actions = jest.mocked(showActionSheet).mock.calls.at(-1)?.[0].actions ?? [];
+  expect(labels(actions)).toEqual(['Copy message', 'Select text', 'Open handoff.md']);
+  actions[2]?.onPress();
+  expect(open).toHaveBeenCalledWith('/home/demo/notes/handoff.md');
+});
+
+it('offers a picture sent from another device the same way', async () => {
+  const open = jest.fn();
+  const picture: ChatMessage = {
+    id: 'm-picture', role: 'user', timestamp: null, agentLabel: null, isSidechain: false,
+    segments: [
+      { kind: 'text', text: 'and this?' },
+      { kind: 'image', path: '/home/demo/notes/screenshot.png' },
+    ],
+  };
+  await render(
+    <RemoteFileOpenProvider value={open}>
+      <Bubble message={picture} />
+    </RemoteFileOpenProvider>
+  );
+  await fireGestureHandler(getByGestureTestId('bubble-long-press-m-picture'), [
+    { state: State.BEGAN },
+    { state: State.ACTIVE },
+    { state: State.END },
+  ]);
+  const actions = jest.mocked(showActionSheet).mock.calls.at(-1)?.[0].actions ?? [];
+  expect(labels(actions)).toContain('Open screenshot.png');
+  actions.find((action) => action.label === 'Open screenshot.png')?.onPress();
+  expect(open).toHaveBeenCalledWith('/home/demo/notes/screenshot.png');
+});
+
+it('offers no file rows where nothing can open one', async () => {
+  const actions = await sheetFor('The rest is in /home/demo/notes/handoff.md.');
+  expect(labels(actions)).toEqual(['Copy message', 'Select text']);
 });

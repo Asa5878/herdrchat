@@ -301,6 +301,12 @@ interface Questions {
   toolId: string;
 }
 
+/** "Hello from the HerdrChat demo.\n", what a fetched text file shows. */
+const DEMO_FILE_BASE64 = 'SGVsbG8gZnJvbSB0aGUgSGVyZHJDaGF0IGRlbW8uCg==';
+/** A 1×1 transparent PNG, for a path that names a picture. */
+const DEMO_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
 /** The Demo's home folder as `ls -lnA` prints it in the C locale. */
 const DEMO_HOME_LISTING = [
   'drwxr-xr-x  4 1000 1000  128 Oct 15 09:12 code',
@@ -477,7 +483,12 @@ export class DemoHost implements HerdrTransport {
       const home = folder === DEMO_HOME;
       return out(`${folder}\ntotal 8\n${home ? DEMO_HOME_LISTING : ''}`);
     }
-    if (body.includes('base64 < ') && body.includes("tr -d '\\n'")) return out('SGVsbG8gZnJvbSB0aGUgSGVyZHJDaGF0IGRlbW8uCg==');
+    // A file on its way to the phone: a path's own file, tapped in a bubble.
+    // A picture is a 1×1 PNG, so its viewer draws something rather than nothing.
+    if (body.includes('base64 < ') && body.includes("tr -d '\\n'")) {
+      const target = /base64 < '((?:[^']|'\\'')*)'/.exec(body)?.[1]?.replaceAll(`'\\''`, "'") ?? '';
+      return out(target.endsWith('.png') ? DEMO_PNG_BASE64 : DEMO_FILE_BASE64);
+    }
     if (body.includes('.herdrchat-part')) return out('');
 
     // A picture on its way up. The demo keeps nothing; it answers the last

@@ -1,11 +1,13 @@
 import * as Clipboard from 'expo-clipboard';
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, View, type LayoutChangeEvent } from 'react-native';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Linking, Platform, Pressable, ScrollView, View, type LayoutChangeEvent } from 'react-native';
 
 import { Icon } from './Icon';
 import { Text } from './Text';
 import { haptics } from '@/components/haptics';
+import { useOpenRemoteFile } from '@/features/files/openRemoteFile';
 import { codeToCopy, hasCode } from '@/lib/messageCopy';
+import { findFileLinks } from '@/lib/pathLinks';
 import { useTheme } from '@/theme/ThemeProvider';
 import { minTouchTarget, motion, onTintWash, radius, size, spacing, typography } from '@/theme/tokens';
 import {
@@ -24,7 +26,9 @@ import {
  * lives in `src/lib/markdown.ts` so the fiddly rules stay testable.
  */
 export function Markdown({ text, onTint = false }: { text: string; onTint?: boolean }) {
-  const blocks = parseMarkdown(text);
+  // A real parser is more work than the hand one was; a recycled row re-renders
+  // on theme and font changes, and the text has not changed in between.
+  const blocks = useMemo(() => parseMarkdown(text), [text]);
   // Each code block's place among the text's code blocks, for its Copy's testID.
   let codeIndex = 0;
   return (
@@ -372,6 +376,11 @@ function Span({
   weight: '400' | '600' | '700' | undefined;
 }) {
   const ink = onTint ? 'onTint' : 'label';
+  const openFile = useOpenRemoteFile();
+  /** A path's own colour: the tint, or white with an underline on your bubble. */
+  const pathStyle = onTint
+    ? { color: colors.onTint, textDecorationLine: 'underline' as const }
+    : { color: colors.tint };
   switch (span.kind) {
     case 'bold':
       return (
@@ -385,14 +394,48 @@ function Span({
           {span.text}
         </Text>
       );
-    case 'code':
-      // The monospace face marks it, not a fill: iOS paints a span's fill
-      // from where it wraps to the end of that line, so `/ready` broken after
-      // its slash drew a bar across the rest of the line (HC-111). Nothing is
-      // added to keep it on one line: text copied from the bubble is the code.
+    case 'strike':
       return (
-        <Text mono color={ink} variant={variant} weight={weight}>
+        <Text color={ink} variant={variant} weight={weight} style={{ textDecorationLine: 'line-through' }}>
           {span.text}
+        </Text>
+      );
+    case 'code':
+      // On iOS the monospace face is the mark, never a fill: iOS paints a
+      // span's fill from where it wraps to the end of that line, so `/ready`
+      // broken after its slash drew a bar across the rest of the line
+      // (HC-111). Nothing is added to keep it on one line: text copied from
+      // the bubble is the code.
+      //
+      // Android has no such bug (a fill follows the glyphs), and needs one:
+      // its `monospace` has no CJK glyphs, so a code span written in Chinese
+      // came out indistinguishable from the prose around it. The fill is the
+      // mark there, and the face is kept for the Latin that does line up.
+      // A code span that is nothing but a host path opens that file, as the
+      // same path in prose does; selecting still copies it.
+      return (
+        <Text
+          mono
+          color={ink}
+          variant={variant}
+          weight={weight}
+          style={Platform.OS === 'android' ? { backgroundColor: colors.fillSubtle } : undefined}>
+          {openFile !== null && /^\/[^\s]*$/.test(span.text) ? (
+            <Text
+              mono
+              color={ink}
+              variant={variant}
+              weight={weight}
+              style={pathStyle}
+              accessibilityRole="link"
+              accessibilityHint={`Opens ${span.text}`}
+              onPress={() => {
+                haptics.selection();
+                openFile(span.text);
+              }}>
+              {span.text}
+            </Text>
+          ) : span.text}
         </Text>
       );
     case 'link':
@@ -421,8 +464,51 @@ function Span({
     case 'text':
       return (
         <Text color={ink} variant={variant} weight={weight}>
-          {span.text}
+          {withFileLinks(span.text, openFile, pathStyle, variant, weight, onTint)}
         </Text>
       );
   }
+}
+
+/**
+ * A run of prose with the host paths in it tappable: tapping one fetches the
+ * file over the chat's connection and shows it (a tab on a wide screen).
+ *
+ * Everything is left in place — the path still reads as a path, and copying
+ * the bubble still copies it — only its colour and a press handler change.
+ */
+function withFileLinks(
+  text: string,
+  openFile: ReturnType<typeof useOpenRemoteFile>,
+  pathStyle: { color: string; textDecorationLine?: 'underline' },
+  variant: keyof typeof typography,
+  weight: '400' | '600' | '700' | undefined,
+  onTint: boolean
+): React.ReactNode {
+  const links = openFile === null ? [] : findFileLinks(text);
+  if (openFile === null || links.length === 0) return text;
+  const pieces: React.ReactNode[] = [];
+  let cursor = 0;
+  links.forEach((link, index) => {
+    if (link.start > cursor) pieces.push(text.slice(cursor, link.start));
+    pieces.push(
+      <Text
+        key={index}
+        variant={variant}
+        weight={weight}
+        color={onTint ? 'onTint' : 'tint'}
+        style={pathStyle}
+        accessibilityRole="link"
+        accessibilityHint={`Opens ${link.path}`}
+        onPress={() => {
+          haptics.selection();
+          openFile(link.path);
+        }}>
+        {link.text}
+      </Text>
+    );
+    cursor = link.end;
+  });
+  if (cursor < text.length) pieces.push(text.slice(cursor));
+  return pieces;
 }

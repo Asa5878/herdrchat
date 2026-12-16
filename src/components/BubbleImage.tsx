@@ -4,6 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from './Icon';
 import { Text } from './Text';
+import { haptics } from '@/components/haptics';
+import { useOpenRemoteFile } from '@/features/files/openRemoteFile';
 import { localImageUri } from '@/state/attachmentFiles';
 import { useTheme } from '@/theme/ThemeProvider';
 import { minTouchTarget, radius, size, spacing } from '@/theme/tokens';
@@ -18,8 +20,9 @@ const aspects = new Map<string, number>();
 
 /**
  * A picture in a bubble. The phone's own copy when it sent the picture, shown
- * at its own proportions and opened full screen on a tap; otherwise a label,
- * since the picture itself lives on the host.
+ * at its own proportions and opened full screen on a tap. A picture this phone
+ * does not have is fetched from the host when its path is known — a tap on the
+ * label, or a tab on a wide screen — and stays a label when it is not.
  */
 export function BubbleImage({ path, onTint }: { path: string; onTint: boolean }) {
   const { colors } = useTheme();
@@ -27,21 +30,37 @@ export function BubbleImage({ path, onTint }: { path: string; onTint: boolean })
   // no insets and put the close button under the status bar.
   const insets = useSafeAreaInsets();
   const uri = localImageUri(path);
+  const openFile = useOpenRemoteFile();
   const [aspect, setAspect] = useState(() => (uri === null ? 1 : aspects.get(uri) ?? 1));
   const [open, setOpen] = useState(false);
 
   if (uri === null) {
-    return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-        <Icon
-          name="photo"
-          tintColor={onTint ? colors.onTint : colors.secondaryLabel}
-          fallback={<Text variant="footnote" color={onTint ? 'onTint' : 'secondary'}>▣</Text>}
-        />
+    const tint = onTint ? colors.onTint : colors.secondaryLabel;
+    const body = (
+      <>
+        <Icon name="photo" tintColor={tint} fallback={<Text variant="footnote" color={onTint ? 'onTint' : 'secondary'}>▣</Text>} />
         <Text variant="footnote" color={onTint ? 'onTint' : 'secondary'}>
           Picture
         </Text>
-      </View>
+      </>
+    );
+    // The picture lives on the host: fetch it over the chat's connection.
+    if (path.length === 0 || openFile === null) {
+      return <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>{body}</View>;
+    }
+    return (
+      <Pressable
+        onPress={() => {
+          haptics.selection();
+          openFile(path);
+        }}
+        accessibilityRole="imagebutton"
+        accessibilityLabel="Picture on the host"
+        accessibilityHint="Opens it from the computer"
+        testID="bubble-image-remote"
+        style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: minTouchTarget }}>
+        {body}
+      </Pressable>
     );
   }
 
